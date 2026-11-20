@@ -1,0 +1,14 @@
+{
+ "shingle": 45,
+ "min_shared": 100,
+ "repeats": [
+  {
+   "primary": "필사본_필사본_439_한글편지46",
+   "second": "필사본_587_언간류_경주최씨댁한글편지12_01",
+   "shared_runs": 380,
+   "primary_split": "train",
+   "second_split": "train"
+  }
+ ],
+ "max_shared_below_threshold": 12
+}

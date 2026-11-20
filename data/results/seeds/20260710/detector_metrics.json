@@ -1,0 +1,24 @@
+{
+ "model": "unet_centernet",
+ "seed": 20260710,
+ "epochs": 6,
+ "batch_size": 8,
+ "lr": 0.0003,
+ "weight_decay": 0.05,
+ "page_side": 1536,
+ "stride": 4,
+ "iou_threshold": 0.5,
+ "train_pages": 15593,
+ "val": {
+  "threshold": 0.42,
+  "f1": 0.9571906326587701,
+  "precision": 0.9532465156504674,
+  "recall": 0.9611675233311812
+ },
+ "test": {
+  "threshold": 0.42,
+  "f1": 0.974184362767757,
+  "precision": 0.9715682989766469,
+  "recall": 0.9768145527242458
+ }
+}

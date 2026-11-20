@@ -1,0 +1,31 @@
+# Locked environment for the published run. Versions are pinned rather than
+# bounded because a range that happens to work is not the configuration the
+# paper reports.
+#
+# Python 3.11.15.
+#
+# torch and torchvision are the CUDA 13.0 builds and do not come from PyPI.
+# Install them first, then the rest:
+#
+#   pip install --index-url https://download.pytorch.org/whl/cu130 \
+#       torch==2.12.1 torchvision==0.27.1
+#   pip install -r requirements.txt
+#
+torch==2.12.1
+torchvision==0.27.1
+numpy==2.4.6
+pandas==3.0.3
+pyarrow==24.0.0
+pillow==12.3.0
+
+# pillow must be built against libraqm. render_synth.py shapes conjoining-jamo
+# strings into single block advances through raqm/HarfBuzz, and without it a
+# block renders as separate letters, which is not what the synthetic mirror of
+# sec:transfer measures. Check with:
+#   python -c "from PIL import features; print(features.check('raqm'))"
+#
+# render_synth.py also reads system fonts, not bundled ones. The single-font
+# arm needs UnBatang and UnBatangBold; the multi-font ablation of
+# sec:transfer uses every installed face that composes a given block type,
+# so its inventory is a property of the host and is recorded in the results it
+# writes.

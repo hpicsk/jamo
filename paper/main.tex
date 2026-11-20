@@ -1,0 +1,1034 @@
+% Obsolete-jamo compositional recognition -- IJDAR manuscript.
+% Build: latexmk  (pdflatex + cjk-ko per .latexmkrc; Korean via Nanum Type1).
+% Class: the Springer Nature article template, two-column (iicol) as the IJDAR
+% text-formatting instruction specifies, with the sn-basic reference style in
+% its Numbered form for the square-bracket citations the same instructions
+% require. sn-jnl.cls and sn-basic.bst ship in this directory so the source
+% builds without a site-wide install.
+% Numbers: every experimental value is a macro from params_generated.tex,
+% produced by src/paper/gen_params.py in the released repository. Do not
+% hand-type results.
+\documentclass[pdflatex,sn-basic,Numbered,iicol]{sn-jnl}
+
+% Build engine: pdflatex. Korean is set with cjk-ko (Nanum Myeongjo Type1),
+% which renders modern syllables and compatibility jamo. Conjoining old-Hangul
+% (U+11xx) has no Type1 subfont here, so obsolete jamo are named/romanized in
+% prose rather than shown as conjoining glyphs. A xelatex/lualatex camera-ready
+% build with a Korean OpenType font can restore the conjoining glyphs.
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{xcolor}
+\usepackage[cjk]{kotex}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds,calc}
+\usepackage{cleveref}
+\usepackage{xspace}
+% The title page carries each author's 16-digit ORCID, as the IJDAR title-page
+% instruction asks. sn-jnl's own \orcid draws Orcidlogo.eps, which the template
+% package does not ship, so orcidlink draws the logo, and \orcidid prints the
+% identifier beside it.
+\usepackage{orcidlink}
+\newcommand{\orcidid}[1]{{\,\orcidlink{#1}\,\normalfont\footnotesize#1}}
+% sn-jnl loads geometry, hyperref and natbib itself, so the page layout and the
+% citation brackets come from the class rather than from this preamble.
+
+% Cross-reference names in the form IJDAR's published papers print them.
+\crefname{figure}{Fig.}{Figs.}
+\Crefname{figure}{Fig.}{Figs.}
+\crefname{equation}{Eq.}{Eqs.}
+\Crefname{equation}{Eq.}{Eqs.}
+
+% \kr marks a Korean token. cjk-ko renders Hangul inline, so this is identity.
+\newcommand{\kr}[1]{#1}
+
+% \ms{mean}{sd} typesets a multi-seed table cell as mean +/- sd.
+\newcommand{\ms}[2]{#1{\scriptsize\,$\pm$\,#2}}
+
+% \xspace must not insert a space before these tokens (keep "47.1\%" tight).
+\xspaceaddexceptions{\% \} \, ] \ensuremath}
+
+\input{params_manual}
+\input{params_generated}
+
+\begin{document}
+
+\title[Block-Dependent Attention on Obsolete-Jamo Hangul]{Attention That
+Changes from Block to Block Raises a Jamo Decoder's Accuracy on Unseen
+Obsolete-Jamo Syllables in Hangul Manuscripts}
+
+\author*[1]{\fnm{Sungwoo} \sur{Kang}\orcidid{0009-0004-0037-7593}}\email{krml919@korea.ac.kr}
+
+\affil*[1]{\orgdiv{Department of Electrical and Computer Engineering},
+\orgname{Korea University}, \orgaddress{\street{145 Anam-ro, Seongbuk-gu},
+\city{Seoul}, \postcode{02841}, \country{Republic of Korea}}}
+
+% Structured abstract of 150-250 words, as the IJDAR title-page instruction
+% requires.
+\abstract{%
+
+\textbf{Purpose:} Korean letters, the jamo, are written in square syllable
+blocks. Pre-modern manuscripts use obsolete jamo, which form many rare block
+types. A classifier with one class per block type cannot read types absent from
+training. We test which part of a jamo-predicting recognizer lets it read them.
+
+\textbf{Methods:} We split the manuscripts of the AI Hub Large-scale Old Korean
+OCR dataset by publication and hold out \holdoutTotal\ obsolete block types
+whose jamo stay in training. Six output stages, which turn image features into a
+prediction, each train the same backbone from scratch for six epochs. Five of them
+are ported from published recognizers.
+
+\textbf{Results:} Averaged over held-out block types, a slot-attention decoder,
+which predicts each jamo of a block from an attended image region, is
+\slotTripleGainType\ percentage points more accurate than a classifier
+predicting each jamo from one pooled vector. Fixing the decoder's attention to the
+same regions in every block costs \reaimGainType\ points and removes that lead. Both
+results recur on a second corpus. The decoder has the highest such accuracy of
+the six stages on both corpora, although on each corpus its 95\% interval
+against one other stage includes zero. When every held-out image counts once
+instead, the contrastive matcher, which retrieves the nearest candidate block,
+leads the decoder on the second corpus after six epochs, but not on the first or
+after longer training.
+
+\textbf{Conclusion:} Attention that changes from block to block, rather than
+per-jamo prediction alone, produces the decoder's lead on unseen block types.}
+
+\keywords{Historical document recognition, Handwritten Korean manuscripts,
+Compositional generalization, Zero-shot character recognition, Hangul jamo
+decomposition}
+
+\maketitle
+
+
+% ===================================================================
+\section{Introduction}
+\label{sec:intro}
+
+Optical character recognition (OCR) of historical documents turns scanned
+archives into searchable text. Benchmark datasets now exist for pre-modern
+scripts of many regions and periods \citep{histsurvey}. Page-level character
+recognizers read several of these scripts, among them historical Chinese and
+kuzushiji, the cursive script of pre-modern Japanese \citep{kuronet,hisdocb}.
+This paper concerns pre-modern Korean manuscripts. Korean is written in Hangul,
+an alphabet whose letters, the jamo, are grouped into square syllable blocks.
+Pre-modern manuscripts also use obsolete jamo, letters such as arae-a
+(\kr{ㆍ}) and yesieung (\kr{ㆁ}) that modern Korean no longer writes, so they
+contain syllable blocks that modern Korean never uses. Deep-learning work on
+Korean has estimated the period of an old document \citep{eraestimation} and
+recognized modern handwritten Hangul \citep{hangulcnn}. A historical Korean
+corpus records old texts as transcribed strings \citep{okhc}. None of this
+Korean work recognizes obsolete-jamo blocks in page images.
+
+The page-level recognizers of historical scripts assign each character one
+class from the inventory of characters that their training data contain
+\citep{kuronet,hisdocb}. The primary corpus of this study, the AI Hub
+Large-scale Old Korean OCR dataset, likewise annotates each syllable block as one character. Obsolete jamo
+appear in \obsoletePct\% of the corpus's syllable blocks, so a recognizer for
+these documents must read them. A block type is one distinct combination of
+jamo. The corpus's manuscripts contain \msObsoleteJamo\ obsolete jamo in
+\msObsoleteTypes\ obsolete block types, the types that hold one of them. The
+median one of
+those types occurs \msObsoleteTypeMedian\ times across the manuscripts. A few
+letters thus form many rare combinations, so
+the training data of a recognizer can lack block types that a manuscript
+contains. A holistic classifier, one that labels a whole block with a class
+from a fixed inventory, transcribes each such block as a block that its
+training data contain. A search of that transcription for the manuscript's own
+spelling then misses the block.
+
+A block type absent from training is still built from jamo that occur in other
+training blocks, so a compositional recognizer, one that represents a block by
+its parts rather than by one class, can in principle read it. Zero-shot
+recognizers of Chinese characters are such recognizers. They spell an unseen character as a string of
+components seen in other characters \citep{ran,strokeccr}, or retrieve, among
+candidate compositions, the one whose vector encoding lies nearest to the
+encoding of the image \citep{hde,ccrclip}. Two compositional Hangul designs
+predict one jamo for each of a block's three slots, the positions of an initial
+consonant, a medial vowel and an optional final consonant. Livezey et al.\
+trained one network per slot on synthetic printed glyphs \citep{hangulfonts}.
+A recognizer of modern Hangul scene text, HangulNet, introduced a query for each
+slot that attends to the image features, the design that this paper's
+slot-attention decoder follows \citep{grapheme_hangul}. None of the cited work
+measures these Chinese or Hangul recognizers on obsolete-jamo manuscripts. A
+slot's query can help per-slot prediction by reading a region fixed for its
+slot or, because a block's layout changes with its jamo, by attention that
+follows the layout. The cited work does not separate the two.
+
+We hold out \holdoutTotal\ obsolete block types from training while every one
+of their jamo still occurs in other training blocks. On one convolutional
+backbone, we compare six output stages, the parts of a recognizer that turn
+image features into a prediction. The six are a holistic classifier, a
+grapheme-decomposition classifier, a slot-attention decoder, a featural-tying
+decoder, a sequence decoder and a contrastive matcher. A fixed-attention
+variant of the slot-attention decoder reads its slots from the same regions in
+every block, so its comparison with the decoder isolates attention that changes
+with the block. A second manuscript corpus repeats both comparisons. A
+retraining for three times as many epochs tests whether the six-way comparison
+holds with longer training. We also measure how far training on printed pages,
+which the primary corpus also holds, or on synthetic images of rendered fonts
+falls short of training on manuscripts. Neither source needs manuscript
+images. The
+contributions are as follows.
+
+\begin{itemize}
+\item An ablation of the slot-attention decoder's attention. Averaged over
+held-out block types, the decoder reads \slotTripleGainType\ points more
+accurately than the grapheme-decomposition classifier, which predicts each
+jamo from one pooled vector. Attending to the same regions in every block costs
+the decoder \reaimGainType\ points and leaves no detected difference from the
+grapheme-decomposition classifier. On the second corpus, the lead is \repSlotTripleGainType\
+points and fixing the attention costs \repReaimGainType\ points.
+\item A benchmark on obsolete-jamo manuscripts for compositional
+generalization, the recognition of unseen combinations of seen jamo. It holds
+out \holdoutTotal\ combinations from a publication-disjoint split of the AI Hub
+Large-scale Old Korean OCR dataset. The combinations fall in three bands by
+their frequency in the training publications before the holdout, so that
+accuracy can be compared across rarity. The benchmark is
+released as split lists keyed to the dataset's file identifiers.
+\item A comparison of six output stages that share one backbone and one
+training recipe, five of them ported from published recognizers. The
+slot-attention decoder has the highest mean accuracy averaged over held-out
+block types on both corpora, \slotHeldType\% on the primary corpus, although
+on each corpus its difference from one other output stage is not detected. It
+keeps the highest mean after three times longer training. When every held-out
+image counts once, the contrastive matcher leads the decoder on the second
+corpus after six epochs, but not on the primary corpus or after the longer
+training.
+\item A measurement of printed and synthetic training as substitutes for
+manuscript images. On manuscript block types that manuscript training
+contains, the decoder reaches \printedSeen\% after printed training and at
+most \synthMultiSeen\% after synthetic training on either of two font
+inventories, against \slotSeen\% after manuscript training.
+\end{itemize}
+
+% ===================================================================
+\section{Benchmark}
+\label{sec:benchmark}
+
+\subsection{Corpora}
+\label{sec:corpus}
+
+The primary corpus is the AI Hub Large-scale Old Korean OCR dataset
+\citep{aihublargescale}, scanned pre-modern Korean documents in which every
+character carries a bounding box and a label giving its Unicode value. Every
+publication of the corpus carries its production medium, which is handwriting,
+woodblock printing or printing from movable type. The provider declares \officialPairs\
+image and label pairs and \officialChars\ annotated characters but releases
+only the training and validation portions, \releasedPairs\ pairs and
+\releasedChars\ characters, so this study draws its own test split from the
+released portions. Handwritten manuscripts supply \manuscriptPct\% of the
+released characters, woodblock prints \woodblockPct\% and prints from movable
+type \typePct\%. The manuscripts, \manuscriptChars\ annotated characters, are
+the target of this study, whereas the prints serve as an alternative training
+source.
+
+The second corpus, the manuscript portion of the AI Hub Old Hangul OCR dataset
+\citep{aihuboldhangul}, serves only to repeat the comparisons of the output stages and of the
+fixed-attention variant. The provider states that the primary
+corpus was built from source documents that do not overlap those of the second
+\citep{aihublargescale}, so the second corpus repeats the comparisons on other
+documents.
+Nonetheless, \corpusSharedPubs\ of the primary corpus's \msPubs\ manuscript
+publications repeats the text of a personal letter in the second corpus. Both
+copies fall in training splits, so no test set holds the shared text. AI Hub releases the second corpus, too, only as
+training and validation portions, so its \repDocs\ documents, each one
+manuscript, are pooled from both portions and split by document into
+\repTrainDocs\ training, \repValDocs\ validation and \repTestDocs\ test
+documents.
+
+\subsection{Syllable blocks as jamo triples}
+\label{sec:norm}
+
+Every label of a syllable block is mapped to a triple over the conjoining jamo
+of Unicode, the code points from U+1100 onward that encode a jamo together with its
+slot in a block. Unicode Normalization Form D (NFD) \citep{unicode} decomposes a
+precomposed syllable, the single code point that Unicode assigns to a modern
+block, into its conjoining jamo, whereas an obsolete block, which has no such
+code point, is already written in conjoining jamo. Each jamo goes to the initial
+slot $L$, the medial slot $V$ or the final slot $T$ by its code-point range. A
+block without a final consonant takes $T=0$. Unicode writes an empty initial or
+medial slot with a filler code point, which counts as a jamo of its slot. A
+block type is one distinct
+triple. A block counts as obsolete when any of its jamo other than a filler
+lies outside the modern inventory of \modernJamo\ conjoining jamo. Labels that
+are not Korean text and single letters written outside a block have no triple,
+so the training and test sets exclude them (\Cref{app:labels}).
+
+The layout of a block depends on its jamo. A right-set medial, a vowel written
+to the right of the initial such as \kr{ㅏ}, confines the initial to the left
+half of the block, whereas a bottom-set medial, a vowel written below the
+initial such as \kr{ㅗ}, lets the initial span the block's width. A final
+consonant occupies the bottom of the block and lifts the medial above it.
+
+\subsection{Publication split and held-out combinations}
+\label{sec:holdout}
+
+For training, validation and test, the manuscripts are split by publication
+into \pubTrainPct\%, \pubValPct\% and \pubTestPct\% of the manuscript tokens,
+one token being one annotated character. The split keeps all pages of a
+publication in one part, whereas the provider's training and validation
+portions divide publications by page. A publication is one volume or one personal letter,
+however, so \testPubsSharedTitle\
+of the \testPubs\ test publications share their title with a training
+publication, apart from a volume or letter number. All \repTestDocs\ test
+documents of the second corpus share a title with a training document in the
+same way. Two volumes of one title, possibly in one scribe's hand, can
+therefore fall on opposite sides of the split, which can raise test accuracy.
+
+The holdout removes from training \holdoutTotal\ obsolete block types, the
+held-out combinations. A type is eligible only when each of its jamo occurs in
+at least \minComponentTypes\ other block types of the training publications,
+and these block types together hold at least \minComponentTokens\ tokens, so
+that training still
+shows each jamo of a held-out combination in several blocks. Of the
+\obsoleteTrainTypes\ obsolete types in the training publications,
+\holdoutEligibleTypes\ meet this condition. The held-out combinations are drawn
+in equal numbers from three frequency bands, which hold the types with
+\bandOne, \bandTwo\ and \bandThree\ tokens in the training publications, so
+that accuracy can be compared across the rarity of a combination
+(\Cref{app:labels}). A type
+with fewer than \holdoutFloor\ tokens could defeat a recognizer even if it
+stayed in training, so no band reaches below that count. The second corpus's
+\holdoutTotal\ held-out combinations are drawn by the same rule.
+
+\subsection{Accuracy measures}
+\label{sec:measures}
+
+A crop is the image region inside one block's bounding box. Exact block
+accuracy counts a crop as correct when all three slots are correct. Seen accuracy is
+exact block accuracy on the test crops of block types that the manuscript
+training split contains.
+Accuracy on the held-out combinations takes two weightings. $\text{Held}_f$
+weights every held-out crop equally, so a frequent combination counts more.
+$\text{Held}_t$ averages each held-out combination's accuracy over its crops and
+then over the combinations, so every combination counts once. $\text{Held}_t$
+is the primary measure, because it counts every unseen combination once,
+however often the combination occurs. The holdout also fixes how many combinations
+each band contributes, so $\text{Held}_f$ reflects a frequency mix that the
+holdout chose rather than one that a corpus presents. $\text{Held}_f$ is
+reported beside it for readers who weigh frequent combinations more.
+
+Every recognizer trains under one set of five seeds, which vary only the
+randomness of training. Every reported accuracy is a mean over the five seeds.
+A value after $\pm$ is the standard deviation across seeds. A comparison of two
+recognizers is the mean of their per-seed differences in percentage points
+(points). Its 95\% interval adds two variances, the variance across seeds and
+the variance across the scored block types (\Cref{app:intervals}), so the
+interval also covers the choice of held-out block types. A difference between
+two recognizers is detected when its interval excludes zero, and only a
+detected difference counts as a lead.
+
+% ===================================================================
+\section{Recognizers}
+\label{sec:recognizers}
+
+Every recognizer reads a crop padded to a square with its aspect ratio kept and
+resized to \cropSize\ by \cropSize\ pixels, and predicts the block's jamo
+triple. The recognizers share one convolutional backbone, a ResNet-18
+\citep{resnet} whose first convolution is a $\stemKernel\times\stemKernel$
+filter of stride \stemStride\ and whose max-pooling layer is removed, so that
+its four residual stages map the crop to a feature map $F$ of
+$\featGrid\times\featGrid$ positions with \featDim\ channels each. The global
+average of $F$ over its positions is the vector $z$. The recognizers differ only
+in the output stage that turns $F$ or $z$ into a prediction (\Cref{fig:arch}).
+
+\begin{figure*}[t]
+\centering
+\resizebox{\textwidth}{!}{\input{figures/architecture}}
+\caption{The six output stages and the backbone that they share. The three
+decoders that read $F$ add a learned positional embedding $P$ to it. In the
+panels, $s_j$ is the vector that the query of slot $j$ yields, $E_j$ the slot's
+output table of one learned vector per jamo and $b_j$ its per-jamo bias. Every
+output stage predicts the block's initial consonant ($L$), medial vowel ($V$)
+and final consonant ($T$)}
+\label{fig:arch}
+\end{figure*}
+
+Five of the six output stages are ports of published designs, whereas the
+sixth, the featural-tying decoder, modifies one of the ports. A port keeps the design of its source's output
+stage, with the changes that \Cref{tab:ports} lists, and replaces the rest of the source system with the shared backbone, trained from
+random initialization under the shared recipe of \Cref{sec:setup}. No port
+keeps its source's encoder, pretraining, additional losses or training
+schedule. None was tuned.
+
+\paragraph{Holistic classifier.}
+The holistic classifier is a softmax over the \trainTypes\ block types that the
+training crops contain, computed by one linear layer on $z$. Its per-slot
+predictions are the jamo of the block type that it predicts. A held-out
+combination has no class in the softmax, so the classifier scores zero on
+held-out combinations by construction.
+
+\paragraph{Grapheme-decomposition classifier.}
+The grapheme-decomposition classifier replaces that softmax with three
+classification heads on $z$, one per slot. The heads classify over the
+\vocabL\ initials, \vocabV\ medials and \vocabT\ finals that the training
+crops contain, the empty final included. A held-out combination of seen jamo is a possible output, but
+the three heads read the same vector $z$, so none of them receives information
+about where in the block its jamo lies.
+
+\paragraph{Slot-attention decoder.}
+The slot-attention decoder follows HangulNet \citep{grapheme_hangul} in giving
+each slot one query that attends to the feature map once, but it learns its
+three queries. The queries attend to the feature map in one pass of multi-head
+cross-attention with \attnHeads\ heads. The attention takes its keys from
+$F+P$, the feature map plus a learned positional embedding $P$ of its
+$\featGrid\times\featGrid$ positions. It takes its values from $F$ and yields
+one slot vector for each query. The score of a candidate jamo is the dot
+product of the slot vector with that jamo's row in a learned output table of
+the slot, plus a learned scalar per jamo. The decoder
+is not the slot attention of Locatello et al.\ \citep{slotattention}, which
+refines randomly drawn queries over several rounds of attention.
+
+\paragraph{Fixed-attention variant.}
+The fixed-attention variant of the slot-attention decoder takes its attention
+keys from $P$ alone, so that its attention weights are the same for every
+crop, whereas its values still read $F$. The variant has the decoder's
+parameter count, outputs and training recipe. It is not one of the six output
+stages.
+
+\paragraph{Featural-tying decoder.}
+The featural-tying decoder is named for the featural design of Hangul, in
+which jamo are built from shared base letters. It keeps the slot-attention
+decoder's queries and attention but builds each slot's output table from base
+letters. These are the \featuralBaseLetters\ letters, the filler among them,
+whose names compose the Unicode names of the training jamo, such as PIEUP and
+SIOS. A row of the table is the sum of the
+embeddings of its jamo's base letters and an embedding of the slot. A
+cluster jamo such as \kr{ㅄ} (PIEUP-SIOS) thus shares the embeddings of
+\kr{ㅂ} (PIEUP) and \kr{ㅅ} (SIOS), so the tying tests whether a rare jamo
+gains from sharing base letters with common ones.
+
+\paragraph{Sequence decoder.}
+The sequence decoder spells each block as a string of base letters over an
+alphabet of \idsTokens\ symbols, the base letters with the filler split into
+an initial and a medial filler, as Chen et al.\ \citep{strokeccr} spell a
+Chinese character as a string of strokes. A
+\transformerLayers-layer transformer decoder \citep{transformer} that attends
+to $F+P$ generates the string, predicting each letter from the image and the
+letters before it. A parse turns the string back into a triple
+(\Cref{tab:ports}). A string that does not parse scores no slot correct.
+
+\paragraph{Contrastive matcher.}
+The contrastive matcher embeds the block's letter string with a
+\transformerLayers-layer transformer encoder and aligns it with a projection of
+$z$ by the symmetric contrastive loss of CLIP \citep{clip}, a model that aligns
+images with their captions, as Yu et al.\ \citep{ccrclip} adapt that loss to
+characters. Recognition returns the nearest of the \matcherGrid\ candidate
+triples that recombine the training initials, medials and finals, so
+retrieval ranges over the triples that the grapheme-decomposition classifier
+and the slot-attention decoder can output.
+
+\subsection{Training}
+\label{sec:setup}
+
+Every output stage and the fixed-attention variant train from random
+initialization under the configuration of \Cref{tab:setup} for \epochs\ epochs
+without tuning or early stopping, because stopping each recognizer at its own
+validation optimum would confound the output stage with the stopping point. The validation split also holds no
+held-out combination, so it could not select for reading unseen ones. Training
+crops are capped at \capTrainPerType\ per block type and the evaluation crops
+of seen block types at \capEvalPerType\ per type, so
+that frequent block types dominate neither the loss nor seen accuracy. The six
+output stages are also retrained on both corpora for \budgetEpochs\ epochs,
+\budgetMultiple\ times as long. The pipeline runs on PyTorch 2.12.1.
+
+During the preparation of this work, the author used Claude (Anthropic) to
+assist with code implementation as well as to improve the readability and
+language of the manuscript. After using this tool, the author reviewed and
+edited the content as needed and takes full responsibility for the content of
+the publication.
+
+\subsection{Printed and synthetic training sources}
+\label{sec:sources}
+
+Printed and synthetic training use the slot-attention decoder under the same
+recipe, train it on printed or synthetic crops and test it on the seen-type and held-out test
+crops of the primary corpus's manuscripts. These runs recorded held-out
+accuracy as $\text{Held}_f$ only, so \Cref{sec:transfer} reports their
+held-out accuracy as $\text{Held}_f$ beside seen accuracy.
+The printed source is the woodblock and movable-type portion of the primary
+corpus, split by publication with the held-out combinations removed. It gives
+\printedTrainCrops\ crops, more than the \trainCrops\ crops of manuscript
+training, and its vocabulary contains every jamo of the manuscript test sets,
+so a shortfall on manuscripts comes neither from fewer crops nor from missing
+jamo. The synthetic source renders font outlines into one crop
+for each manuscript training crop of the same block type and varies ink level,
+margin and blur at random. A font face composes a block type when it renders
+the type's jamo as one block in the space of one glyph, which the renderer checks
+on the rendered pixels. The
+synthetic source takes two font inventories, the one-family set and the
+all-composing set. The one-family set uses the
+\synthFonts\ faces of the single font family that composes every training
+block type, whereas the all-composing set draws each type's crops from every
+available face that composes that type, \synthMultiFonts\ faces in all. Each
+source's fit to its own domain is scored on printed pages of test publications
+or on a sample of the rendered crops, so that a failure to fit the source can be told
+from a failure to transfer to manuscripts.
+
+% ===================================================================
+\section{Results}
+\label{sec:results}
+
+\subsection{Fixing the attention maps removes the decoder's lead over the
+grapheme-decomposition classifier}
+\label{sec:mechanism}
+
+When every held-out combination counts once, the slot-attention decoder reads
+held-out combinations more accurately than the grapheme-decomposition
+classifier, which predicts the same three jamo from one pooled vector
+(\Cref{tab:accuracy,tab:contrasts}). The decoder leads by
+\slotTripleGainType\ points on $\text{Held}_t$ on the primary corpus and by
+\repSlotTripleGainType\ points on the second. On $\text{Held}_f$, however, no
+difference is detected on either corpus, so the lead holds only when every
+combination counts once.
+
+On the primary corpus, the fixed-attention variant reaches \frozenHeldType\% $\text{Held}_t$ and
+\frozenHeld\% $\text{Held}_f$, \reaimGainType\ and \reaimGainCrop\ points below
+the decoder, whereas it reads seen block types only \reaimSeen\ points less
+accurately. The 95\% interval of the variant's difference from the classifier
+on $\text{Held}_t$ runs from \fixedTripleLoType\ points below to
+\fixedTripleHiType\ points above, so attention maps that stay fixed do not
+reproduce the decoder's lead of \slotTripleGainType\ points. On the second corpus, the variant reaches
+\repFrozenHeldType\% $\text{Held}_t$, \repReaimGainType\ points below the
+decoder. On that corpus, the 95\% interval of the variant's difference from the
+classifier runs from \repFixedTripleLoType\ to \repFixedTripleHiType\ points.
+
+The decoder's three queries attend to separate regions that move with the
+layout of each block (\Cref{fig:attention}, \Cref{tab:attention}). The initial and final queries
+attend to regions that barely overlap, and the centroids of the three maps
+follow the initial--medial--final order down the block. The part of the
+attention logit that does not depend on the image (\Cref{eq:logitsplit})
+produces three weak maps without that order (\Cref{fig:attention}, middle), so
+the order comes from the image. The label of the medial explains \attnEtaInitByMedPct\% of the variance of the initial query's centroid
+column, against \attnEtaInitByInitPct\% for the label of the initial itself. A
+right-set medial moves the initial query's centroid \attnShiftInitSeenAbs\
+cells to the left, the direction in which such a medial confines the initial.
+A final consonant moves the medial query's centroid \attnShiftMedSeenAbs\
+cells up, the direction in which it lifts the medial. Both movements keep their
+direction on held-out combinations.
+
+\begin{figure}[t]
+\centering
+\resizebox{\columnwidth}{!}{\input{figures/attention_maps}}
+\caption{Where each query of the slot-attention decoder attends, as the weight
+that its attention puts on each cell of the $\featGrid\times\featGrid$ grid of
+$F$ (\Cref{fig:arch}), averaged over the seen-type test crops of the primary
+corpus, the \nSeeds\ seeds and the decoder's \attnHeads\ attention heads. Top:
+the trained decoder. Middle: the map that the image-independent part of the
+same decoder's attention logit produces alone (\Cref{eq:logitsplit}). Bottom: the
+fixed-attention variant, whose attention keys are the positional embeddings
+alone. All nine panels share one linear grayscale that is black at the largest
+weight in the figure. Each panel's own maximum is printed beneath it}
+\label{fig:attention}
+\end{figure}
+
+\begin{table*}[t]
+\centering
+\caption{Exact block accuracy of the six output stages and the fixed-attention
+variant on the two corpora, in percent, as means over \nSeeds\ seeds with the
+standard deviation across seeds after $\pm$. The second corpus is the
+manuscript portion of the AI Hub Old Hangul OCR dataset}
+\label{tab:accuracy}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcccccc}
+\toprule
+ & \multicolumn{3}{c}{Primary corpus} & \multicolumn{3}{c}{Second corpus} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+Recognizer & Seen & $\text{Held}_f$ & $\text{Held}_t$ & Seen & $\text{Held}_f$ & $\text{Held}_t$ \\
+\midrule
+\input{tables/accuracy}\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table*}[t]
+\centering
+\caption{Paired comparisons of recognizers, each the mean of the per-seed
+differences in points with its 95\% interval, which allows for both the seeds
+and the sampling of block types (\Cref{app:intervals}). A difference is
+positive when the first recognizer named is the more accurate. Fixed attention
+is the fixed-attention variant of the slot-attention decoder}
+\label{tab:contrasts}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{llcc}
+\toprule
+Contrast & Measure & Primary corpus & Second corpus \\
+\midrule
+\input{tables/contrasts}\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{The decoder has the highest mean \texorpdfstring{$\text{Held}_t$}{Held-t} of the six output stages, and a contrastive matcher leads on \texorpdfstring{$\text{Held}_f$}{Held-f} on one corpus}
+\label{sec:ranking}
+
+Every compositional output stage reads some held-out combinations, which the
+holistic classifier cannot (\Cref{tab:accuracy}). In each example of
+\Cref{fig:qualitative}, the holistic classifier returns a seen block with a
+modern medial vowel in place of the obsolete one. In four examples, it also
+changes the initial or the final. In exchange, the holistic classifier reads seen block types
+\slotHolisticSeenAbs\ points more accurately than the slot-attention decoder.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/qualitative_holdout.png}
+\caption{Held-out obsolete blocks read by the slot-attention decoder. Each
+column is one held-out combination from a test publication, with its frequency
+band above it. The top row is the handwritten crop, the middle row the holistic
+classifier's prediction, marked wrong, and the bottom row the slot-attention
+decoder's prediction, marked correct. The six columns, two per band, were
+selected by hand for legibility from the held-out blocks that the decoder
+reads. The holistic classifier's block has a modern medial vowel in place of
+the obsolete one (arae-a \kr{ㆍ}, arae-a-i \kr{ㆎ} or yo-i \kr{ㆉ}) in every
+column, and another initial or final in four columns}
+\label{fig:qualitative}
+\end{figure*}
+
+The slot-attention decoder has the highest mean $\text{Held}_t$ of the six
+output stages on both corpora, \slotHeldType\% on the primary corpus and
+\repSlotHeldType\% on the second (\Cref{tab:accuracy}). On both corpora, it
+leads the grapheme-decomposition classifier and the featural-tying decoder on
+$\text{Held}_t$ (\Cref{tab:contrasts}). It also leads the contrastive matcher
+on the primary corpus and the sequence decoder on the second, whereas its
+difference from the sequence decoder on the primary corpus and from the
+matcher on the second is not detected. The featural-tying decoder, which has the decoder's
+attention design, trails it by \slotFeaturalGainType\ points on the primary corpus, so
+tying the output tables to base letters lowers accuracy on unseen
+combinations.
+
+The choice between the two weightings decides the comparison with the
+contrastive matcher. On the
+primary corpus, neither leads on $\text{Held}_f$, where the matcher reaches
+\matcherHeld\% and the decoder \slotHeld\%. On the second
+corpus, the matcher leads the decoder on $\text{Held}_f$ by
+\repMatcherSlotGainCrop\ points. On the primary corpus, the matcher falls
+furthest short of the decoder in the rarest band, by \matcherBandRareGap\
+points, whereas in the most frequent band it reaches \matcherBandFreq\%
+against \slotBandFreq\% for the decoder (\Cref{tab:bands}).
+$\text{Held}_f$, which counts frequent combinations more, therefore favors the
+matcher. The matcher, however, reads seen block types least accurately of the
+six,
+\slotMatcherSeen\ points below the decoder on the primary corpus and
+\repSlotMatcherSeen\ points below on the second.
+
+The sequence decoder trails the slot-attention decoder on the most frequent band
+of held-out combinations, and more of its errors return a block type that
+training contains. On the primary corpus, the sequence decoder's $\text{Held}_t$ is
+\slotIdsGapType\ points below the slot-attention decoder's, a difference that is
+not detected, whereas its $\text{Held}_f$ is \slotIdsGap\ points lower. It falls \seqBandFreqGap\ points short
+on the most frequent band, whereas on each rarer band the paired difference
+between the two decoders is at most \seqBandRareGap\ points
+(\Cref{tab:bands}). When the sequence decoder misreads a held-out
+crop, it returns a block type that training contains in \snapIds\% of those
+errors, against \snapSlot\% for the slot-attention decoder.
+
+Longer training leaves the decoder's leads over the grapheme-decomposition
+classifier and the featural-tying decoder in place but removes the matcher's
+lead on $\text{Held}_f$ on the second corpus. Retrained for \budgetEpochs\
+epochs, the decoder leads each of the two on $\text{Held}_t$ on both corpora,
+by \matchedLeadMin\ to \matchedLeadMax\
+points (\Cref{tab:budget}). After the longer training, no difference between
+the matcher and the decoder on $\text{Held}_f$ is detected on the second
+corpus. With the longer training, the matcher's seen accuracy on that corpus
+falls from \repMatcherSeen\% to \repMatcherSeenLong\%, so its low seen
+accuracy there does not come from too short a training.
+
+\subsection{Printed and synthetic training fall far short of manuscript training}
+\label{sec:transfer}
+
+Trained on printed crops, the decoder reaches \printedSeen\% on seen types and \printedHeld\% $\text{Held}_f$ on held-out combinations, against
+\slotSeen\% and \slotHeld\% after manuscript training (\Cref{tab:transfer}). The
+decoder trained on printed crops
+reads printed pages of test publications at \printedVal\%, so it fits the
+printed source and fails in the transfer to manuscripts. Trained on the
+all-composing synthetic set, the decoder fits a sample of its own renders at
+\synthMultiDomain\% but reaches \synthMultiSeen\% on seen types and
+\synthMultiHeld\% on held-out combinations. The one-family set reaches
+\synthSeen\% on seen types and \synthHeld\% on held-out combinations, so the
+wider font inventory raises transfer to seen types.
+
+\begin{table}[t]
+\centering
+\caption{Accuracy of the slot-attention decoder on the manuscript test sets of
+the primary corpus after training on each source, in percent, as means over
+\nSeeds\ seeds with the standard deviation across seeds after $\pm$. The two
+synthetic rows render the same block types from two font inventories}
+\label{tab:transfer}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcc}
+\toprule
+Training source & Seen & $\text{Held}_f$ \\
+\midrule
+\input{tables/transfer}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ===================================================================
+\section{Discussion}
+\label{sec:discussion}
+
+\subsection{Mechanisms that the results suggest}
+
+The movement of the maps suggests how attention that changes with the block
+produces the decoder's lead. The queries follow the layout crop by crop, so a
+query can find its jamo wherever the block's other jamo put it and can read an
+unseen combination one region at a time, whereas a fixed map reads the same
+region whatever the layout. The ablation does not show whether the moving maps
+help by locating each jamo or by another use of the image-dependent keys, so
+the measurements fit this reading without establishing it.
+
+The sequence decoder's shortfall on frequent held-out combinations fits a
+language-model explanation, in which a decoder prefers the letter strings that its
+training made frequent. An autoregressive decoder, one that conditions each
+letter on the letters before it, can complete a frequent training block that
+shares the first letters of a frequent held-out combination, which would
+explain why more of its errors return a training block. The sequence decoder
+also has no slots, so the comparison does not isolate the autoregressive
+conditioning.
+
+\subsection{Choosing an output stage and a training source}
+\label{sec:practice}
+
+A project that must read unseen obsolete blocks in manuscripts should prefer
+the slot-attention decoder to a holistic classifier, at a small cost on seen
+block types. Where frequent unseen combinations matter more than rare ones,
+the contrastive matcher is worth testing too, because it led the decoder on
+$\text{Held}_f$ on the second corpus after \epochs\ epochs, although longer
+training leaves that difference undetected and the matcher reads seen block types
+less accurately. Printed pages and rendered fonts cannot replace annotated
+manuscripts for the slot-attention decoder, the only stage trained on them.
+The decoder trained on the all-composing synthetic set fits its own renders far
+better than it transfers to manuscripts, so the shortfall of
+rendered fonts lies in the distance between rendered and handwritten
+appearance rather than in model capacity. The faces are digital outlines of one modern
+typographic tradition, so the shortfall holds for outline-based renders, not
+for synthetic data in general.
+
+\subsection{Limitations}
+\label{sec:limitations}
+
+Five of the six output stages are ports onto one backbone trained from scratch
+under one untuned recipe, and the sixth modifies one of the ports, so the ranking of \Cref{sec:ranking} holds for output
+stages under that recipe and not for the published systems, whose encoders,
+pretraining and schedules differ. The ablation of
+\Cref{sec:mechanism} changes one component of the decoder under the same recipe,
+so its result too holds for that recipe and not for the published systems. The shared length of \epochs\ epochs also stops
+the five output stages other than the contrastive matcher before their
+seen-type validation accuracy peaks. Retrained for \budgetEpochs\ epochs and
+scored on the validation split after each epoch, those five peak at epochs
+\stopEpochMin\ to \stopEpochMax\ on the primary corpus and at epochs
+\repStopEpochMin\ to \repStopEpochMax\ on the second, whereas the matcher's
+peak is unknown, because no run records its validation accuracy. The
+comparisons at \epochs\ epochs therefore compare those five stages before
+their validation accuracy peaks.
+
+\phantomsection\label{sec:detection}%
+The accuracies are measured on annotated crops, so they exclude the error of a
+character detector that would find the crops on a page.
+A page-level character detector, which we release, trains on
+\pageTrain\ manuscript pages and sets its operating threshold on \pageVal\
+validation pages. On \pageTest\ test pages, it reaches an F1 of \detFscore,
+counting a predicted box as found when its intersection over union with an
+annotated box exceeds \iouThresh, so detection is not the limiting step on this
+corpus. Annotation noise in the per-character labels is unmeasured, so part of
+the remaining error may come from the labels rather than from the recognizers.
+Access to the corpora limits who can reproduce the benchmark directly, because
+the AI Hub usage policy requires a separate agreement before an organization or
+individual located outside Korea uses the data \citep{aihubpolicy}.
+
+% ===================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+
+Obsolete-jamo Hangul manuscripts contain block types that a training set can
+lack, which a holistic classifier transcribes as blocks of other types. On two
+manuscript corpora, we held out obsolete block types from training and compared
+six output stages on one backbone and one recipe, with a variant of the
+slot-attention decoder whose attention maps are the same for every block. On
+both corpora, the slot-attention decoder reads held-out block types more
+accurately than a classifier that predicts each jamo from one pooled vector
+when every type counts once. Fixing its attention maps removes that lead on
+both corpora, so attention that changes with the block, rather than per-jamo
+prediction alone, produces the lead. Among the six output stages, the decoder has the
+highest mean of that accuracy on both corpora, although its difference from one
+other stage on each corpus is not detected and the contrastive matcher leads
+it on the second corpus after six epochs when every held-out crop counts once.
+Printed and synthetic training leave the decoder at a fraction of manuscript
+training's accuracy, so a searchable transcription of obsolete spellings with
+this decoder still needs annotated manuscript images.
+
+% ===================================================================
+\backmatter
+
+% IJDAR requires this exact heading; the sn-jnl demo's own "Declarations" is
+% the template's convention, not the journal's instruction.
+\section*{Statements and Declarations}
+
+\paragraph{Funding.}
+This work received no funding.
+
+\paragraph{Competing interests.}
+The author declares no competing interests.
+
+\paragraph{Ethics approval.}
+Not applicable. This study uses corpora of historical documents and involves
+no human participants or animals.
+
+\paragraph{Data availability.}
+The two corpora analyzed in this study, the AI Hub Large-scale Old Korean OCR
+dataset \citep{aihublargescale} and the AI Hub Old Hangul OCR dataset
+\citep{aihuboldhangul}, were constructed as results of the Intelligent
+Information Industry Infrastructure Development project of the Korean Ministry
+of Science and ICT and the National Information Society Agency (NIA). NIA
+distributes them through the AI Hub platform under an access procedure with
+applicant identity verification \citep{aihubpolicy}. The two corpora are not
+redistributable by the author. The derived benchmark artifacts, the
+publication-disjoint split lists and the held-out combination lists, are
+released at \url{https://github.com/hpicsk/jamo} keyed to the provider's own
+file identifiers rather than as redistributed images.
+
+\paragraph{Code availability.}
+The training and evaluation code, the page-level character detector included,
+is available at
+\url{https://github.com/hpicsk/jamo} under the MIT License. The license does
+not extend to the derived benchmark artifacts, which stay under the AI Hub
+usage policy.
+
+\paragraph{Author contributions.}
+S.K. designed and conducted the research, performed the data analysis, and
+wrote the manuscript.
+
+% ===================================================================
+\begin{appendices}
+
+% sn-jnl's appendices environment numbers a table by its appendix's letter and
+% the table counter, but leaves hyperref's anchor macro on the bare counter, so
+% an appendix table's link lands on the body table of the same number.
+% \theHtable names the anchor, and each appendix with tables restarts the
+% counter, so its tables number from 1.
+\renewcommand{\theHtable}{\thesection\arabic{table}}
+% A pointer to an appendix prints as "Appendix B", the form IJDAR's papers use,
+% rather than as "Section B".
+\crefalias{section}{appendix}
+
+\section{Setup details}\label{app:labels}
+\setcounter{table}{0}
+
+\begin{table*}[t]
+\centering
+\caption{The output stages, the published designs that they port, and what each
+port keeps and changes}
+\label{tab:ports}
+\footnotesize
+\begin{tabular}{@{}p{0.16\textwidth}p{0.16\textwidth}p{0.29\textwidth}p{0.30\textwidth}@{}}
+\toprule
+Output stage & Source & Kept from the source & Changed in the port \\
+\midrule
+Holistic classifier & Page-level recognizers \citep{kuronet,hisdocb} &
+One class per character from the inventory of the training data & Classifies
+one block crop rather than characters on a page \\
+Grapheme-decomposition classifier & Livezey et al.\ \citep{hangulfonts} & One
+classifier per slot & Three heads on one backbone instead of one network per
+slot \\
+Slot-attention decoder & HangulNet \citep{grapheme_hangul} & One query per slot,
+attending to the feature map once & Learned queries instead of positional
+encodings, and one block crop instead of a scene-text image \\
+Featural-tying decoder & None & --- & Output tables tied to base letters \\
+Sequence decoder & Chen et al.\ \citep{strokeccr} & A character spelled as a
+string of components and decoded autoregressively & An alphabet of
+\idsTokens\ symbols, one per base letter other than the filler and one each for
+the initial and medial fillers,
+instead of five stroke classes. A parse of the string into a triple instead of
+the source's lookup of the characters that a stroke string spells: the consonant letters before the first
+vowel letter form the initial, the vowel letters the medial and the rest the
+final \\
+Contrastive matcher & Yu et al.\ \citep{ccrclip} & Contrastive alignment of
+images with component strings, and recognition by the nearest candidate &
+Trained on manuscript crops with the symmetric loss alone, without the source's
+ResNet-50 encoder, its loss between images of one label, or its second,
+text-recognition stage \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table}[t]
+\centering
+\caption{The training configuration beyond \Cref{sec:setup}. Crop counts are
+for the primary corpus except in the second-corpus rows. The training-crop row
+gives the crops that the per-type cap retains of the pool, which holds every
+crop of the training publications except those of held-out combinations}
+\label{tab:setup}
+\footnotesize
+\begin{tabular}{@{}ll@{}}
+\toprule
+\multicolumn{2}{l}{\emph{Training data}} \\
+Training crops & \trainCrops\ of \trainCropsUncapped \\
+Block types & \trainTypes \\
+\midrule
+\multicolumn{2}{l}{\emph{Evaluation}} \\
+Held-out combinations & \holdoutTotal, crops uncapped \\
+\midrule
+\multicolumn{2}{l}{\emph{Second corpus}} \\
+Documents & \repDocs, split \repTrainDocs\ / \repValDocs\ / \repTestDocs \\
+Training crops & \repTrainCrops\ over \repTypes\ types \\
+\midrule
+\multicolumn{2}{l}{\emph{Optimization}} \\
+Optimizer & AdamW \citep{adamw} \\
+Learning rate & \learningRate, cosine to zero \\
+Weight decay & \weightDecay \\
+Batch size & \batchSize \\
+Split and crop seed & \seed \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Every label of the primary corpus is either mapped to a triple or set aside for
+a stated reason. To check that the mapping loses nothing, each triple is
+recomposed with Unicode Normalization Form C, the inverse of NFD, then
+decomposed again and compared with the original triple in a round trip.
+The round trip records \roundtripFailures\ failures across \roundtripBlocks\
+blocks. Outside those blocks, \junkLabels\ labels are not Korean text, among
+them Latin letters and a private-use code point. Another \bareLetters\ labels
+are single letters, one conjoining jamo (U+1140, PANSIOS) and \compatJamo\
+compatibility jamo,
+the code points that Unicode provides for a letter written outside a block.
+Blocks with a filler, \fillerInitial\ annotations with the initial filler
+(U+115F) and \fillerMedial\ with the medial filler (U+1160), stay in the data.
+
+Of the \obsoleteTrainTypes\ obsolete types in the manuscript training
+publications, \obsoleteBelowFloor\ have fewer than \holdoutFloor\ tokens and
+so fall below every band. The
+three bands hold \holdoutPoolOne, \holdoutPoolTwo\ and \holdoutPoolThree\
+eligible obsolete types, from rarest to most frequent. Each band contributes
+\holdoutPerBand\ held-out combinations, the largest multiple of ten that the
+smallest band can fill.
+
+\section{Intervals}\label{app:intervals}
+\setcounter{equation}{0}
+
+Take recognizers $a$ and $b$ and an evaluation set of $C$ block types, scored
+under $S$ seeds. Let $d_{sc}$ be the difference between the two recognizers'
+accuracies on block type $c$ under seed $s$. Let $w_c$ be the weight that the
+measure gives type $c$, which is $1/C$ for $\text{Held}_t$ and the type's share
+of the set's crops for $\text{Held}_f$ and seen accuracy. The comparison is the mean of the per-seed
+differences $D_s=\sum_c w_c d_{sc}$. Its variance is estimated as
+\begin{equation}
+  \hat{V} \;=\; \frac{1}{S}\,\widehat{\operatorname{Var}}_s(D_s)
+  \;+\; \frac{C}{C-1}\sum_{c} w_c^2\,\bigl(\bar d_c - \bar D\bigr)^2,
+  \label{eq:interval}
+\end{equation}
+where $\bar d_c$ is the mean of $d_{sc}$ over seeds and $\bar D$ the mean of
+$D_s$. The first term is the variance across seeds and the second the variance
+across block types. The seed-by-type interaction enters both terms, so
+$\hat{V}$ errs high. The interval is $\bar D \pm t_{0.975,\,S-1}\sqrt{\hat V}$,
+so it always contains the interval formed across seeds alone.
+
+\section{Supporting results}\label{app:supporting}
+\setcounter{equation}{0}
+\setcounter{table}{0}
+
+For the measurements of \Cref{tab:attention}, the total variation (TV)
+distance between two maps is half the summed absolute difference of their
+weights, 0 for identical maps and 1 for maps that do not overlap. A map's
+centroid is its weighted mean grid position, in grid cells. The statistic
+$\eta^2$ is the share of a centroid coordinate's variance, taken across crops,
+that a jamo label explains. The attention logit of query $j$ at grid position $i$ separates into
+an image-dependent and an image-independent term,
+\begin{equation}
+  q_j^{\top} W_k (f_i + p_i) \;=\; q_j^{\top} W_k f_i \;+\; q_j^{\top} W_k p_i,
+  \label{eq:logitsplit}
+\end{equation}
+where $q_j$ is the query of slot $j$, $W_k$ the key projection, $f_i$ the
+feature of $F$ at position $i$, and $p_i$ the positional embedding added to it.
+The middle row of \Cref{fig:attention} is the map that the image-independent
+term alone produces, whose centroid rows fall in the initial--medial--final order in
+\attnPosOrdered\ of \nSeeds\ seeds.
+
+\begin{table*}[t]
+\centering
+\caption{Held-out exact block accuracy on the primary corpus by frequency band,
+in percent, as means over \nSeeds\ seeds with the standard deviation across
+seeds after $\pm$. A combination's band is set by its token count in the
+training publications before the holdout removes it. Panel (b) gives differences in
+points with 95\% intervals}
+\label{tab:bands}
+\footnotesize
+\emph{(a) Crops weighted equally ($\text{Held}_f$)}\par\vspace{2pt}
+\begin{tabular}{lccc}
+\toprule
+Recognizer & \bandOne & \bandTwo & \bandThree \\
+\midrule
+\input{tables/bands_crop}\\
+\bottomrule
+\end{tabular}
+\par\vspace{8pt}
+\emph{(b) Paired comparisons, $\text{Held}_f$}\par\vspace{2pt}
+\begin{tabular}{lccc}
+\toprule
+Contrast & \bandOne & \bandTwo & \bandThree \\
+\midrule
+\input{tables/bands_contrasts}\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table*}[t]
+\centering
+\caption{Every output stage retrained for \budgetEpochs\ epochs with the same
+configuration and \nSeeds\ seeds, in percent as means with the standard
+deviation across seeds after $\pm$. ``Slot diff.'' is the slot-attention
+decoder's $\text{Held}_t$ minus that of the row's stage, in points with its
+95\% interval}
+\label{tab:budget}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccccccc}
+\toprule
+ & \multicolumn{4}{c}{Primary corpus} & \multicolumn{4}{c}{Second corpus} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}
+Output stage & Seen & $\text{Held}_f$ & $\text{Held}_t$ & Slot diff. & Seen &
+$\text{Held}_f$ & $\text{Held}_t$ & Slot diff. \\
+\midrule
+\input{tables/budget}\\
+\bottomrule
+\end{tabular}}
+\end{table*}
+
+\begin{table}[t]
+\centering
+\caption{Attention of the trained slot-attention decoder on the primary corpus,
+with one row for its fixed-attention variant, averaged over the \nSeeds\
+seeds, the \attnHeads\ heads and the seen-type or the held-out test crops,
+with the standard deviation across seeds in parentheses. \Cref{app:supporting}
+defines TV, the centroid and $\eta^2$. The set mean is a query's map averaged
+over crops. The variant's value is its largest over the three queries. The
+$L$ shift is the movement, in cells, of the initial query's centroid from crops
+with a bottom-set medial to crops with a right-set one. The $V$ shift is that
+of the medial query's centroid from crops without a final to crops with one. A
+negative shift is to the left or upward}
+\label{tab:attention}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}ll@{}}
+\toprule
+TV, $L$ vs $T$, seen / held-out & \attnTvInitFinal\ (\attnTvInitFinalSd) / \attnTvInitFinalHeld\ (\attnTvInitFinalHeldSd) \\
+Centroid row, $L$ / $V$ / $T$ & \attnRowInit\ / \attnRowMed\ / \attnRowFin \\
+Same, image-independent term & \attnPosRowInit\ / \attnPosRowMed\ / \attnPosRowFin \\
+TV from set mean, $L$ / variant & \attnCropTvInit\ / \attnFrozenTv \\
+$\eta^2$, $L$ column by $V$ / $L$ & \attnEtaInitByMed\ / \attnEtaInitByInit \\
+$\eta^2$, $V$ row by $T$ / $V$ & \attnEtaMedByFin\ / \attnEtaMedByMed \\
+$L$ shift, seen / held-out & \attnShiftInitSeen\ (\attnShiftInitSeenSd) / \attnShiftInitHeld \\
+$V$ shift, seen / held-out & \attnShiftMedSeen\ (\attnShiftMedSeenSd) / \attnShiftMedHeld \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\end{appendices}
+
+% ===================================================================
+\bibliography{references}
+
+\end{document}

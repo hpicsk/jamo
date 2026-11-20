@@ -1,0 +1,178 @@
+% Output-stage schematic (sec:recognizers). The six recognizers share one
+% backbone and one training configuration and differ only in what reads the
+% backbone's output, so the trunk is drawn once and the six output stages
+% separately. Each panel follows one module of src/train/train_recognizer.py:
+% Holistic, Triple, SlotDecoder("slotattn"), SlotDecoder("featural"),
+% IDSDecoder, CCRCLIP. Two taps carry the trunk's output. F is the spatial
+% feature map the backbone's last stage produces, which SlotDecoder and
+% IDSDecoder read through their own stem; z is the global average pool of F,
+% which is what the backbone returns to Holistic, Triple and CCRCLIP.
+% TikZ (pdflatex-compatible). Referenced as fig:arch.
+\begin{tikzpicture}[
+  font=\footnotesize, >=Stealth,
+  b/.style={draw, rounded corners=1pt, align=center, inner sep=2.2pt,
+            minimum height=5mm, text width=#1, font=\scriptsize},
+  b/.default=4.55cm,
+  trunk/.style={draw, rounded corners=1pt, align=center, inner sep=3pt,
+                minimum height=6mm, font=\footnotesize},
+  fmap/.style={trunk, fill=black!8},
+  pool/.style={trunk, fill=black!22},
+  tagF/.style={draw, rounded corners=1pt, fill=black!8, inner sep=2pt,
+               font=\scriptsize},
+  tagZ/.style={draw, rounded corners=1pt, fill=black!22, inner sep=2pt,
+               font=\scriptsize},
+  res/.style={b, thick, minimum height=4.6mm},
+  ttl/.style={font=\footnotesize\bfseries, align=left, inner sep=0pt,
+              text width=3.85cm},
+  note/.style={font=\scriptsize\itshape, text=black!55, align=left,
+               inner sep=0pt, text width=4.55cm},
+  pane/.style={draw=black!45, rounded corners=3pt, inner sep=0pt},
+  a/.style={->, shorten >=1pt, shorten <=1pt},
+]
+
+% ---- shared trunk ------------------------------------------------------
+\node[trunk, minimum width=1.9cm] (crop) at (2.98,0)
+  {crop\\\cropSize $\times$ \cropSize\ px};
+\node[trunk, minimum width=2.6cm] (bb)  at (5.78,0)
+  {ResNet-18\\stages 1--4};
+\node[fmap,  minimum width=2.4cm] (F)   at (8.83,0)
+  {$F$: $\featGrid\times\featGrid\times\featDim$};
+\node[trunk, minimum width=1.5cm] (gp)  at (11.33,0) {average\\pool};
+\node[pool,  minimum width=1.9cm] (z)   at (13.58,0) {$z\in\mathbb{R}^{\featDim}$};
+\draw[a] (crop) -- (bb);
+\draw[a] (bb) -- (F);
+\draw[a] (F) -- (gp);
+\draw[a] (gp) -- (z);
+\node[font=\scriptsize\itshape, text=black!55, align=left, anchor=west]
+  at (0,0) {shared\\backbone};
+
+% ---- panel frames ------------------------------------------------------
+% columns at 0, 5.6, 11.2; rows at -1.25 and -7.1; panel 5.35 x 5.6
+\foreach \c in {0,5.6,11.2}{
+  \foreach \r in {-1.25,-7.1}{
+    \node[pane, minimum width=5.35cm, minimum height=5.6cm,
+          anchor=north west] at (\c,\r) {};
+  }
+}
+
+% ===== (1) holistic classifier ==========================================
+\begin{scope}[shift={(0,-1.25)}]
+  \node[ttl, anchor=north west] at (0.15,-0.1) {(1) Holistic classifier};
+  \node[tagZ, anchor=north east] at (5.2,-0.1) {reads $z$};
+  \node[b, anchor=north] (h1) at (2.675,-0.95)
+    {one linear layer over the\\\trainTypes\ training block types};
+  \node[b, anchor=north] (h2) at (2.675,-1.95)
+    {softmax, one class per block};
+  \node[b, anchor=north] (h3) at (2.675,-2.65)
+    {decompose the predicted block};
+  \node[res, anchor=north] (h4) at (2.675,-3.35) {$(\hat L,\hat V,\hat T)$};
+  \draw[a] (h1) -- (h2);
+  \draw[a] (h2) -- (h3);
+  \draw[a] (h3) -- (h4);
+  \node[note, anchor=north west] at (0.4,-4.1)
+    {a held-out combination has no class, so it is assigned probability zero};
+\end{scope}
+
+% ===== (2) grapheme-decomposition classifier ============================
+\begin{scope}[shift={(5.6,-1.25)}]
+  \node[ttl, anchor=north west] at (0.15,-0.1)
+    {(2) Grapheme-decomposition classifier};
+  \node[tagZ, anchor=north east] at (5.2,-0.1) {reads $z$};
+  \node[b=0.9cm, anchor=north, minimum height=4.2mm] (z2) at (2.675,-0.95)
+    {$z$};
+  \node[b=1.3cm, anchor=north] (g1) at (1.075,-1.75)
+    {linear over\\vocab $L$\\(\vocabL)};
+  \node[b=1.3cm, anchor=north] (g2) at (2.675,-1.75)
+    {linear over\\vocab $V$\\(\vocabV)};
+  \node[b=1.3cm, anchor=north] (g3) at (4.275,-1.75)
+    {linear over\\vocab $T$\\(\vocabT)};
+  \draw (z2.south) -- (2.675,-1.6);
+  \draw (1.075,-1.6) -- (4.275,-1.6);
+  \draw[a] (1.075,-1.6) -- (g1.north);
+  \draw[a] (2.675,-1.6) -- (g2.north);
+  \draw[a] (4.275,-1.6) -- (g3.north);
+  \node[res, anchor=north] (g4) at (2.675,-3.35) {$(\hat L,\hat V,\hat T)$};
+  \draw (g1.south) -- (1.075,-3.1);
+  \draw (g2.south) -- (2.675,-3.1);
+  \draw (g3.south) -- (4.275,-3.1);
+  \draw (1.075,-3.1) -- (4.275,-3.1);
+  \draw[a] (2.675,-3.1) -- (g4.north);
+\end{scope}
+
+% ===== (3) slot-attention decoder =======================================
+\begin{scope}[shift={(11.2,-1.25)}]
+  \node[ttl, anchor=north west] at (0.15,-0.1) {(3) Slot-attention decoder};
+  \node[tagF, anchor=north east] at (5.2,-0.1) {reads $F$};
+  \node[b, anchor=north] (s1) at (2.675,-0.95)
+    {three learned queries $q_L,q_V,q_T$};
+  \node[b, anchor=north] (s2) at (2.675,-1.65)
+    {cross-attention, \attnHeads\ heads\\keys $F{+}P$, values $F$};
+  \node[b, anchor=north] (s3) at (2.675,-2.65)
+    {slot vectors $s_L,s_V,s_T$};
+  \node[b, anchor=north] (s4) at (2.675,-3.35)
+    {score $s_j\!\cdot\!E_j^{\top}+b_j$, one free\\output table $E_j$ per slot};
+  \node[res, anchor=north] (s5) at (2.675,-4.35) {$(\hat L,\hat V,\hat T)$};
+  \draw[a] (s1) -- (s2);
+  \draw[a] (s2) -- (s3);
+  \draw[a] (s3) -- (s4);
+  \draw[a] (s4) -- (s5);
+\end{scope}
+
+% ===== (4) featural-tying decoder =======================================
+\begin{scope}[shift={(0,-7.1)}]
+  \node[ttl, anchor=north west] at (0.15,-0.1) {(4) Featural-tying decoder};
+  \node[tagF, anchor=north east] at (5.2,-0.1) {reads $F$};
+  \node[b, anchor=north] (f1) at (2.675,-0.95)
+    {the query and cross-attention stage of (3), unchanged};
+  \node[b, anchor=north] (f2) at (2.675,-1.95)
+    {\featuralBaseLetters\ shared base-letter embeddings $B$,
+     one embedding $r_j$ per slot};
+  \node[b, anchor=north] (f3) at (2.675,-3.15)
+    {tied table $E_j=M_jB+r_j$, with\\$M_j$ an entry's base letters};
+  \node[res, anchor=north] (f4) at (2.675,-4.15) {$(\hat L,\hat V,\hat T)$};
+  \draw[a] (f1) -- (f2);
+  \draw[a] (f2) -- (f3);
+  \draw[a] (f3) -- (f4);
+  \node[note, anchor=north west] at (0.4,-4.85)
+    {the output table is the only difference from (3)};
+\end{scope}
+
+% ===== (5) sequence decoder =============================================
+\begin{scope}[shift={(5.6,-7.1)}]
+  \node[ttl, anchor=north west] at (0.15,-0.1) {(5) Sequence decoder};
+  \node[tagF, anchor=north east] at (5.2,-0.1) {reads $F$};
+  \node[b, anchor=north] (q1) at (2.675,-0.95)
+    {\transformerLayers-layer transformer decoder\\cross-attending $F{+}P$};
+  \node[b, anchor=north] (q2) at (2.675,-1.95)
+    {autoregressive string over\\\idsTokens\ letter symbols};
+  \node[b, anchor=north] (q3) at (2.675,-2.95)
+    {parse: consonant prefix,\\vowel run, remainder};
+  \node[res, anchor=north] (q4) at (2.675,-3.95) {$(\hat L,\hat V,\hat T)$};
+  \draw[a] (q1) -- (q2);
+  \draw[a] (q2) -- (q3);
+  \draw[a] (q3) -- (q4);
+  \node[note, anchor=north west] at (0.4,-4.65)
+    {a string that does not parse scores no slot correct};
+\end{scope}
+
+% ===== (6) contrastive matcher ==========================================
+\begin{scope}[shift={(11.2,-7.1)}]
+  \node[ttl, anchor=north west] at (0.15,-0.1) {(6) Contrastive matcher};
+  \node[tagZ, anchor=north east] at (5.2,-0.1) {reads $z$};
+  \node[b=1.95cm, anchor=north] (c1) at (1.20,-0.9)
+    {image tower:\\project $z$,\\normalize};
+  \node[b=2.55cm, anchor=north] (c2) at (3.85,-0.9)
+    {letter tower:\\a \transformerLayers-layer\\transformer over\\the letter string};
+  \node[b, anchor=north] (c3) at (2.675,-2.62)
+    {cosine similarity, trained by\\a symmetric contrastive loss};
+  \node[b, anchor=north] (c4) at (2.675,-3.45)
+    {retrieve the nearest of\\\matcherGrid\ candidate triples};
+  \node[res, anchor=north] (c5) at (2.675,-4.35) {$(\hat L,\hat V,\hat T)$};
+  \draw (c1.south) -- (1.20,-2.42);
+  \draw (c2.south) -- (3.85,-2.42);
+  \draw (1.20,-2.42) -- (3.85,-2.42);
+  \draw[a] (2.675,-2.42) -- (c3.north);
+  \draw[a] (c3) -- (c4);
+  \draw[a] (c4) -- (c5);
+\end{scope}
+\end{tikzpicture}

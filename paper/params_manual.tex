@@ -1,0 +1,18 @@
+% Manual parameter region.
+% Hand-edited, reviewed in PRs. What lives here is what no artifact in this
+% repository can pin: facts the data provider declares about its own release.
+% Everything else is generated (params_generated.tex) by
+% src/paper/gen_params.py -- experimental results
+% from the result files, and design constants from src/common/config.py, whose
+% value the script decides and the prose follows.
+%
+% Population markers work as they do in the generated file: a
+% POPULATION line opens a block, a POP line overrides it for the macro that
+% follows, and the names resolve against the DECLARE lines at the head of
+% params_generated.tex.
+
+% ----- what the provider declares about AI Hub 71295 -----
+% POPULATION: catalogPairs
+\newcommand{\officialPairs}{45{,}872\xspace}
+% POP: catalogChars
+\newcommand{\officialChars}{10{,}090{,}489\xspace}

@@ -1,0 +1,905 @@
+{
+ "seed": 20260706,
+ "held": [
+  {
+   "nfd": "ᄧᅩᆺ",
+   "band": "20-99",
+   "train_freq": 57
+  },
+  {
+   "nfd": "ᄲᅳ",
+   "band": "20-99",
+   "train_freq": 66
+  },
+  {
+   "nfd": "ᄲᅨ",
+   "band": "20-99",
+   "train_freq": 30
+  },
+  {
+   "nfd": "ᄡᆞᆯ",
+   "band": "20-99",
+   "train_freq": 50
+  },
+  {
+   "nfd": "ᄭᅵᆺ",
+   "band": "20-99",
+   "train_freq": 42
+  },
+  {
+   "nfd": "ᄯᅦ",
+   "band": "20-99",
+   "train_freq": 68
+  },
+  {
+   "nfd": "ᄃᆡᆯ",
+   "band": "20-99",
+   "train_freq": 33
+  },
+  {
+   "nfd": "ᄏᆡ",
+   "band": "20-99",
+   "train_freq": 93
+  },
+  {
+   "nfd": "ᄲᅮ",
+   "band": "20-99",
+   "train_freq": 50
+  },
+  {
+   "nfd": "ᄡᅮ",
+   "band": "20-99",
+   "train_freq": 25
+  },
+  {
+   "nfd": "ᄧᆞᆨ",
+   "band": "20-99",
+   "train_freq": 30
+  },
+  {
+   "nfd": "ᄇᆞᆲ",
+   "band": "20-99",
+   "train_freq": 50
+  },
+  {
+   "nfd": "ᄯᅳᆫ",
+   "band": "20-99",
+   "train_freq": 25
+  },
+  {
+   "nfd": "ᄡᅥᆺ",
+   "band": "20-99",
+   "train_freq": 53
+  },
+  {
+   "nfd": "ᄌᆈ",
+   "band": "20-99",
+   "train_freq": 59
+  },
+  {
+   "nfd": "ᄑᆞᆯ",
+   "band": "20-99",
+   "train_freq": 99
+  },
+  {
+   "nfd": "ᄎᆈ",
+   "band": "20-99",
+   "train_freq": 33
+  },
+  {
+   "nfd": "ᄧᅩ",
+   "band": "20-99",
+   "train_freq": 39
+  },
+  {
+   "nfd": "ᄉᆞᆼ",
+   "band": "20-99",
+   "train_freq": 54
+  },
+  {
+   "nfd": "ᄭᅥᆨ",
+   "band": "20-99",
+   "train_freq": 89
+  },
+  {
+   "nfd": "ᄶᆞ",
+   "band": "20-99",
+   "train_freq": 47
+  },
+  {
+   "nfd": "ᄉᆞᆲ",
+   "band": "20-99",
+   "train_freq": 76
+  },
+  {
+   "nfd": "ᄡᅦ",
+   "band": "20-99",
+   "train_freq": 31
+  },
+  {
+   "nfd": "ᄅᆔ",
+   "band": "20-99",
+   "train_freq": 49
+  },
+  {
+   "nfd": "ᄡᅵᆺ",
+   "band": "20-99",
+   "train_freq": 46
+  },
+  {
+   "nfd": "ᄂᆞᆷ",
+   "band": "20-99",
+   "train_freq": 43
+  },
+  {
+   "nfd": "ᄂᆈ",
+   "band": "20-99",
+   "train_freq": 36
+  },
+  {
+   "nfd": "ᄲᅩᆷ",
+   "band": "20-99",
+   "train_freq": 24
+  },
+  {
+   "nfd": "ᄒᆔ",
+   "band": "20-99",
+   "train_freq": 63
+  },
+  {
+   "nfd": "ᄑᆈ",
+   "band": "20-99",
+   "train_freq": 89
+  },
+  {
+   "nfd": "ᄊᆞ",
+   "band": "20-99",
+   "train_freq": 86
+  },
+  {
+   "nfd": "ᄐᆞᆯ",
+   "band": "20-99",
+   "train_freq": 67
+  },
+  {
+   "nfd": "ᄌᆞᆼ",
+   "band": "20-99",
+   "train_freq": 32
+  },
+  {
+   "nfd": "ᄲᅧ",
+   "band": "20-99",
+   "train_freq": 38
+  },
+  {
+   "nfd": "ᄅᆞᆸ",
+   "band": "20-99",
+   "train_freq": 53
+  },
+  {
+   "nfd": "ᄉᆡᆫ",
+   "band": "20-99",
+   "train_freq": 28
+  },
+  {
+   "nfd": "ᄶᅩ",
+   "band": "20-99",
+   "train_freq": 35
+  },
+  {
+   "nfd": "ᄃᆞᆷ",
+   "band": "20-99",
+   "train_freq": 39
+  },
+  {
+   "nfd": "ᄉᆞᆨ",
+   "band": "20-99",
+   "train_freq": 22
+  },
+  {
+   "nfd": "ᄧᅳ",
+   "band": "20-99",
+   "train_freq": 23
+  },
+  {
+   "nfd": "ᄆᆞᆫ",
+   "band": "20-99",
+   "train_freq": 26
+  },
+  {
+   "nfd": "ᄐᆡᆼ",
+   "band": "20-99",
+   "train_freq": 20
+  },
+  {
+   "nfd": "ᄭᅳᆯ",
+   "band": "20-99",
+   "train_freq": 38
+  },
+  {
+   "nfd": "ᄃᆞᆰ",
+   "band": "20-99",
+   "train_freq": 50
+  },
+  {
+   "nfd": "ᄅᆡᆫ",
+   "band": "20-99",
+   "train_freq": 77
+  },
+  {
+   "nfd": "ᄅᆡᆯ",
+   "band": "20-99",
+   "train_freq": 21
+  },
+  {
+   "nfd": "ᄭᅧ",
+   "band": "20-99",
+   "train_freq": 91
+  },
+  {
+   "nfd": "ᄧᅵᆼ",
+   "band": "20-99",
+   "train_freq": 43
+  },
+  {
+   "nfd": "ᄃᆡᆨ",
+   "band": "20-99",
+   "train_freq": 85
+  },
+  {
+   "nfd": "ᄭᅡᆨ",
+   "band": "20-99",
+   "train_freq": 48
+  },
+  {
+   "nfd": "ᄭᅡ",
+   "band": "20-99",
+   "train_freq": 37
+  },
+  {
+   "nfd": "ᄲᆡ",
+   "band": "20-99",
+   "train_freq": 32
+  },
+  {
+   "nfd": "ᄑᆞ",
+   "band": "20-99",
+   "train_freq": 63
+  },
+  {
+   "nfd": "ᄭᅮᆯ",
+   "band": "20-99",
+   "train_freq": 85
+  },
+  {
+   "nfd": "ᄡᆞᆫ",
+   "band": "20-99",
+   "train_freq": 25
+  },
+  {
+   "nfd": "ᄯᅥᆨ",
+   "band": "20-99",
+   "train_freq": 32
+  },
+  {
+   "nfd": "ᄯᅮ",
+   "band": "20-99",
+   "train_freq": 36
+  },
+  {
+   "nfd": "ᄧᅵ",
+   "band": "20-99",
+   "train_freq": 40
+  },
+  {
+   "nfd": "ᄀᆔ",
+   "band": "20-99",
+   "train_freq": 91
+  },
+  {
+   "nfd": "ᄌᆡᆫ",
+   "band": "20-99",
+   "train_freq": 82
+  },
+  {
+   "nfd": "ᄆᆞᆰ",
+   "band": "100-499",
+   "train_freq": 203
+  },
+  {
+   "nfd": "ᄯᅳᆯ",
+   "band": "100-499",
+   "train_freq": 126
+  },
+  {
+   "nfd": "ᄲᅡ",
+   "band": "100-499",
+   "train_freq": 273
+  },
+  {
+   "nfd": "ᄌᆡᆼ",
+   "band": "100-499",
+   "train_freq": 255
+  },
+  {
+   "nfd": "ᄡᅡ",
+   "band": "100-499",
+   "train_freq": 347
+  },
+  {
+   "nfd": "ᄲᆞ",
+   "band": "100-499",
+   "train_freq": 489
+  },
+  {
+   "nfd": "ᄃᆞᆨ",
+   "band": "100-499",
+   "train_freq": 143
+  },
+  {
+   "nfd": "ᄭᅴ",
+   "band": "100-499",
+   "train_freq": 252
+  },
+  {
+   "nfd": "ᄃᆈ",
+   "band": "100-499",
+   "train_freq": 194
+  },
+  {
+   "nfd": "ᄒᆈ",
+   "band": "100-499",
+   "train_freq": 194
+  },
+  {
+   "nfd": "ᄭᅵ",
+   "band": "100-499",
+   "train_freq": 290
+  },
+  {
+   "nfd": "ᄯᅳ",
+   "band": "100-499",
+   "train_freq": 133
+  },
+  {
+   "nfd": "ᄭᅳ",
+   "band": "100-499",
+   "train_freq": 225
+  },
+  {
+   "nfd": "ᄡᅳᆫ",
+   "band": "100-499",
+   "train_freq": 153
+  },
+  {
+   "nfd": "ᄉᆈ",
+   "band": "100-499",
+   "train_freq": 141
+  },
+  {
+   "nfd": "ᄂᆞᆺ",
+   "band": "100-499",
+   "train_freq": 256
+  },
+  {
+   "nfd": "ᄭᅩᆺ",
+   "band": "100-499",
+   "train_freq": 232
+  },
+  {
+   "nfd": "ᄌᆞᆷ",
+   "band": "100-499",
+   "train_freq": 420
+  },
+  {
+   "nfd": "ᄒᆞᆼ",
+   "band": "100-499",
+   "train_freq": 388
+  },
+  {
+   "nfd": "ᄆᆡᆺ",
+   "band": "100-499",
+   "train_freq": 120
+  },
+  {
+   "nfd": "ᄆᆡᆨ",
+   "band": "100-499",
+   "train_freq": 386
+  },
+  {
+   "nfd": "ᄂᆡᆼ",
+   "band": "100-499",
+   "train_freq": 199
+  },
+  {
+   "nfd": "ᄀᆡᆼ",
+   "band": "100-499",
+   "train_freq": 198
+  },
+  {
+   "nfd": "ᄑᆡᆼ",
+   "band": "100-499",
+   "train_freq": 121
+  },
+  {
+   "nfd": "ᄂᆡᆯ",
+   "band": "100-499",
+   "train_freq": 151
+  },
+  {
+   "nfd": "ᄆᆡᆫ",
+   "band": "100-499",
+   "train_freq": 415
+  },
+  {
+   "nfd": "ᄭᅬ",
+   "band": "100-499",
+   "train_freq": 470
+  },
+  {
+   "nfd": "ᄒᆡᆨ",
+   "band": "100-499",
+   "train_freq": 452
+  },
+  {
+   "nfd": "ᄯᅥᆯ",
+   "band": "100-499",
+   "train_freq": 209
+  },
+  {
+   "nfd": "ᄯᅱ",
+   "band": "100-499",
+   "train_freq": 182
+  },
+  {
+   "nfd": "ᄏᆞᆺ",
+   "band": "100-499",
+   "train_freq": 479
+  },
+  {
+   "nfd": "ᄡᅳᆯ",
+   "band": "100-499",
+   "train_freq": 178
+  },
+  {
+   "nfd": "ᄌᆞᆯ",
+   "band": "100-499",
+   "train_freq": 213
+  },
+  {
+   "nfd": "ᄲᅳᆫ",
+   "band": "100-499",
+   "train_freq": 493
+  },
+  {
+   "nfd": "ᄃᆞᆫ",
+   "band": "100-499",
+   "train_freq": 135
+  },
+  {
+   "nfd": "ᄀᆞᆷ",
+   "band": "100-499",
+   "train_freq": 268
+  },
+  {
+   "nfd": "ᄯᅴ",
+   "band": "100-499",
+   "train_freq": 374
+  },
+  {
+   "nfd": "ᄂᆡᆫ",
+   "band": "100-499",
+   "train_freq": 187
+  },
+  {
+   "nfd": "ᄲᆞᆯ",
+   "band": "100-499",
+   "train_freq": 453
+  },
+  {
+   "nfd": "ᄭᅳᆫ",
+   "band": "100-499",
+   "train_freq": 348
+  },
+  {
+   "nfd": "ᄂᆔ",
+   "band": "100-499",
+   "train_freq": 342
+  },
+  {
+   "nfd": "ᄌᆞᆺ",
+   "band": "100-499",
+   "train_freq": 480
+  },
+  {
+   "nfd": "ᄋᆞᆯ",
+   "band": "100-499",
+   "train_freq": 111
+  },
+  {
+   "nfd": "ᄇᆞᆯ",
+   "band": "100-499",
+   "train_freq": 157
+  },
+  {
+   "nfd": "ᄀᆞᆫ",
+   "band": "100-499",
+   "train_freq": 140
+  },
+  {
+   "nfd": "ᄆᆞᆺ",
+   "band": "100-499",
+   "train_freq": 268
+  },
+  {
+   "nfd": "ᄋᆔ",
+   "band": "100-499",
+   "train_freq": 222
+  },
+  {
+   "nfd": "ᄭᅥ",
+   "band": "100-499",
+   "train_freq": 154
+  },
+  {
+   "nfd": "ᄡᅣᆼ",
+   "band": "100-499",
+   "train_freq": 109
+  },
+  {
+   "nfd": "ᄡᅩ",
+   "band": "100-499",
+   "train_freq": 146
+  },
+  {
+   "nfd": "ᄉᆞᆺ",
+   "band": "100-499",
+   "train_freq": 259
+  },
+  {
+   "nfd": "ᄃᆞᆲ",
+   "band": "100-499",
+   "train_freq": 144
+  },
+  {
+   "nfd": "ᄌᆞᆸ",
+   "band": "100-499",
+   "train_freq": 301
+  },
+  {
+   "nfd": "ᄡᆞ",
+   "band": "100-499",
+   "train_freq": 404
+  },
+  {
+   "nfd": "ᄋᆡᆼ",
+   "band": "100-499",
+   "train_freq": 285
+  },
+  {
+   "nfd": "ᄭᅮᆷ",
+   "band": "100-499",
+   "train_freq": 189
+  },
+  {
+   "nfd": "ᄌᆞᆫ",
+   "band": "100-499",
+   "train_freq": 209
+  },
+  {
+   "nfd": "ᄡᅵ",
+   "band": "100-499",
+   "train_freq": 112
+  },
+  {
+   "nfd": "ᄎᆞᆫ",
+   "band": "100-499",
+   "train_freq": 331
+  },
+  {
+   "nfd": "ᄆᆈ",
+   "band": "100-499",
+   "train_freq": 278
+  },
+  {
+   "nfd": "ᄭᆡ",
+   "band": "500-inf",
+   "train_freq": 1130
+  },
+  {
+   "nfd": "ᄇᆡ",
+   "band": "500-inf",
+   "train_freq": 7775
+  },
+  {
+   "nfd": "ᄅᆞᆯ",
+   "band": "500-inf",
+   "train_freq": 36964
+  },
+  {
+   "nfd": "ᄒᆞᆯ",
+   "band": "500-inf",
+   "train_freq": 12200
+  },
+  {
+   "nfd": "ᄡᅳ",
+   "band": "500-inf",
+   "train_freq": 1323
+  },
+  {
+   "nfd": "ᄅᆞᆺ",
+   "band": "500-inf",
+   "train_freq": 593
+  },
+  {
+   "nfd": "ᄌᆔ",
+   "band": "500-inf",
+   "train_freq": 1922
+  },
+  {
+   "nfd": "ᄯᆡ",
+   "band": "500-inf",
+   "train_freq": 2151
+  },
+  {
+   "nfd": "ᄂᆞᆯ",
+   "band": "500-inf",
+   "train_freq": 5851
+  },
+  {
+   "nfd": "ᄉᆞᆷ",
+   "band": "500-inf",
+   "train_freq": 2420
+  },
+  {
+   "nfd": "ᄋᆞᆸ",
+   "band": "500-inf",
+   "train_freq": 1280
+  },
+  {
+   "nfd": "ᄉᆡ",
+   "band": "500-inf",
+   "train_freq": 9203
+  },
+  {
+   "nfd": "ᄅᆞᆫ",
+   "band": "500-inf",
+   "train_freq": 1595
+  },
+  {
+   "nfd": "ᄯᅥ",
+   "band": "500-inf",
+   "train_freq": 1292
+  },
+  {
+   "nfd": "ᄆᆞᆯ",
+   "band": "500-inf",
+   "train_freq": 943
+  },
+  {
+   "nfd": "ᄡᅡᆼ",
+   "band": "500-inf",
+   "train_freq": 706
+  },
+  {
+   "nfd": "ᄒᆡᆼ",
+   "band": "500-inf",
+   "train_freq": 8169
+  },
+  {
+   "nfd": "ᄅᆞᆷ",
+   "band": "500-inf",
+   "train_freq": 7023
+  },
+  {
+   "nfd": "ᄃᆞᆺ",
+   "band": "500-inf",
+   "train_freq": 2232
+  },
+  {
+   "nfd": "ᄉᆞᆫ",
+   "band": "500-inf",
+   "train_freq": 1492
+  },
+  {
+   "nfd": "ᄒᆞᆷ",
+   "band": "500-inf",
+   "train_freq": 1596
+  },
+  {
+   "nfd": "ᄉᆞ",
+   "band": "500-inf",
+   "train_freq": 43586
+  },
+  {
+   "nfd": "ᄅᆡ",
+   "band": "500-inf",
+   "train_freq": 2953
+  },
+  {
+   "nfd": "ᄎᆡ",
+   "band": "500-inf",
+   "train_freq": 2469
+  },
+  {
+   "nfd": "ᄀᆡ",
+   "band": "500-inf",
+   "train_freq": 1558
+  },
+  {
+   "nfd": "ᄯᅢ",
+   "band": "500-inf",
+   "train_freq": 1362
+  },
+  {
+   "nfd": "ᄂᆞ",
+   "band": "500-inf",
+   "train_freq": 8830
+  },
+  {
+   "nfd": "ᄀᆡᆨ",
+   "band": "500-inf",
+   "train_freq": 944
+  },
+  {
+   "nfd": "ᄭᅮ",
+   "band": "500-inf",
+   "train_freq": 617
+  },
+  {
+   "nfd": "ᄒᆞᆨ",
+   "band": "500-inf",
+   "train_freq": 2218
+  },
+  {
+   "nfd": "ᄐᆞᆺ",
+   "band": "500-inf",
+   "train_freq": 512
+  },
+  {
+   "nfd": "ᄯᅩ",
+   "band": "500-inf",
+   "train_freq": 8582
+  },
+  {
+   "nfd": "ᄎᆞ",
+   "band": "500-inf",
+   "train_freq": 10444
+  },
+  {
+   "nfd": "ᄌᆡ",
+   "band": "500-inf",
+   "train_freq": 11687
+  },
+  {
+   "nfd": "ᄏᆞ",
+   "band": "500-inf",
+   "train_freq": 714
+  },
+  {
+   "nfd": "ᄋᆡᆨ",
+   "band": "500-inf",
+   "train_freq": 707
+  },
+  {
+   "nfd": "ᄲᅮᆫ",
+   "band": "500-inf",
+   "train_freq": 683
+  },
+  {
+   "nfd": "ᄃᆞ",
+   "band": "500-inf",
+   "train_freq": 4392
+  },
+  {
+   "nfd": "ᄋᆡ",
+   "band": "500-inf",
+   "train_freq": 4451
+  },
+  {
+   "nfd": "ᄀᆞ",
+   "band": "500-inf",
+   "train_freq": 3088
+  },
+  {
+   "nfd": "ᄋᆞᆷ",
+   "band": "500-inf",
+   "train_freq": 2340
+  },
+  {
+   "nfd": "ᄇᆞ",
+   "band": "500-inf",
+   "train_freq": 1676
+  },
+  {
+   "nfd": "ᄆᆡᆼ",
+   "band": "500-inf",
+   "train_freq": 1023
+  },
+  {
+   "nfd": "ᄆᆡ",
+   "band": "500-inf",
+   "train_freq": 11074
+  },
+  {
+   "nfd": "ᄐᆡᆨ",
+   "band": "500-inf",
+   "train_freq": 1173
+  },
+  {
+   "nfd": "ᄯᅳᆺ",
+   "band": "500-inf",
+   "train_freq": 3232
+  },
+  {
+   "nfd": "ᄃᆡ",
+   "band": "500-inf",
+   "train_freq": 32250
+  },
+  {
+   "nfd": "ᄡᅥ",
+   "band": "500-inf",
+   "train_freq": 7381
+  },
+  {
+   "nfd": "ᄡᅧ",
+   "band": "500-inf",
+   "train_freq": 951
+  },
+  {
+   "nfd": "ᄂᆞᆫ",
+   "band": "500-inf",
+   "train_freq": 39256
+  },
+  {
+   "nfd": "ᄒᆡ",
+   "band": "500-inf",
+   "train_freq": 9027
+  },
+  {
+   "nfd": "ᄉᆡᆨ",
+   "band": "500-inf",
+   "train_freq": 3221
+  },
+  {
+   "nfd": "ᄎᆞᆯ",
+   "band": "500-inf",
+   "train_freq": 1374
+  },
+  {
+   "nfd": "ᄯᆞᆯ",
+   "band": "500-inf",
+   "train_freq": 588
+  },
+  {
+   "nfd": "ᄉᆔ",
+   "band": "500-inf",
+   "train_freq": 1361
+  },
+  {
+   "nfd": "ᄐᆞ",
+   "band": "500-inf",
+   "train_freq": 1758
+  },
+  {
+   "nfd": "ᄉᆡᆼ",
+   "band": "500-inf",
+   "train_freq": 9571
+  },
+  {
+   "nfd": "ᄂᆡ",
+   "band": "500-inf",
+   "train_freq": 10036
+  },
+  {
+   "nfd": "ᄎᆞᆷ",
+   "band": "500-inf",
+   "train_freq": 1878
+  },
+  {
+   "nfd": "ᄀᆞᆯ",
+   "band": "500-inf",
+   "train_freq": 5277
+  }
+ ]
+}

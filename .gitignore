@@ -1,0 +1,61 @@
+# =====================================================================
+# jamo — root .gitignore
+#
+# Track the Narrative-Data-Code triangle: all code (src/, tests), the
+# manuscript (paper/), and the small result JSON/parquet the manuscript
+# claims are checked against by test_assertions.py. Ignore regenerable
+# bulk: source/derived images, model checkpoints, logs, caches.
+# LaTeX build artifacts are handled by paper/.gitignore.
+# =====================================================================
+
+# --- Bulk image data (regenerable from the AI Hub source via
+#     src/crops/prepare_pages.py + src/crops/extract_crops.py). Keep only the small
+#     page index the pipeline loads. ---
+data/pages/*
+!data/pages/pages_index.parquet
+data/crops/
+data/rep504/crops/
+
+# --- Character tables. Not a size exclusion: these carry the provider's
+#     per-character annotations, which the AI Hub usage policy bars from being
+#     shown or handed to parties the operating agencies have not approved.
+#     Regenerable from the source corpus via src/corpus/build_char_table*.py. ---
+data/char_table.parquet
+data/rep504/char_table.parquet
+
+# --- Model checkpoints. The Data corner is the JSON metrics, not the
+#     weights (140 *.pt, 7.4GB). ---
+*.pt
+*.pth
+
+# --- Run / sweep logs ---
+data/results/seeds/sweep_logs/
+data/rep504/results/seeds/sweep_logs/
+*.log
+
+# --- Provider-distributed AI Hub documents (데이터설명서, 구축·활용
+#     가이드라인). Kept locally as evidence for params_manual.tex
+#     comments; not redistributed, same stance as the image data. ---
+docs/
+
+# --- Publisher-distributed IJDAR author material (submission instructions and
+#     the template archive). Reference only; the two files the build actually
+#     needs, sn-jnl.cls and sn-basic.bst, are committed in paper/. ---
+ijdar_info_author
+ijdar_template_latex.zip
+
+# --- Working records. One directory rather than a list of filenames, so a
+#     record written tomorrow is covered by the same line: audit reports, the
+#     historical design record, the straight-read ledger, and full texts of
+#     cited papers. The data availability statement points a reader at this
+#     tree, and none of these is material the paper's reader needs. Untracked,
+#     not deleted. ---
+_internal/
+
+# --- Python ---
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# --- Claude Code local settings (per-user, not shared) ---
+.claude/settings.local.json

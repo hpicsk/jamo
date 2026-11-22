@@ -5,10 +5,8 @@ predicts a character-center heatmap plus per-center size and sub-cell offset
 — the center-point decode of Zhou et al. 2019. The penalty-reduced focal loss
 on Gaussian-splatted centers and the radius formula come from CornerNet (Law &
 Deng 2018) and are used verbatim; the L1 loss weights 1 / 0.1 / 1 and the
-center-and-size heads are the center-point paper's. sec:detection cites
-CornerNet, which has a peer-reviewed record where the center-point paper has
-none, and describes the center and size heads rather than attributing them.
-Class-agnostic, one "character" class, as in
+center-and-size heads are the center-point paper's. sec:detection reports the
+detector's F1 and cites neither paper. Class-agnostic, one "character" class, as in
 KuroNet's detection stage. Ground truth is every annotated 필사본 character
 except the 3 category="junk" labels (single_letter entries are visible
 characters and stay in). Trains on the publication-disjoint train pages; the
@@ -52,7 +50,7 @@ SCORE_FLOOR = 0.01
 S = PAGE_SIDE // DET_STRIDE  # heatmap side
 # CHOSEN, each the published value of the method it implements, used verbatim
 # and not swept: CornerNet's Gaussian radius criterion and its penalty-reduced
-# focal loss exponents (Law and Deng, cited in sec:detection), and the
+# focal loss exponents (Law and Deng 2018), and the
 # center-point detector's heatmap bias initialization and size-loss weight.
 GAUSS_MIN_OVERLAP = 0.7
 FOCAL_ALPHA = 2

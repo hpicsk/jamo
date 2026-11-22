@@ -20,7 +20,7 @@ import torch
 from PIL import Image, ImageFont, ImageDraw
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from common.config import REF_SEED_DIR, PANEL_NAMES
+from common.config import REF_SEED_DIR, PANEL_NAMES, MODERN_JUNG
 from train.train_recognizer import Holistic, SlotDecoder, load_set, slot_ids
 
 # Six held-out obsolete blocks, hand-selected for legibility from the candidate
@@ -124,6 +124,15 @@ def main():
     # fail loud: the figure's whole claim is holistic-wrong, slot-correct
     assert (ps == t).all(), "a selected slot-attention prediction is not exact"
     assert not (ph == t).all(axis=1).any(), "a holistic prediction matched truth exactly"
+    # fail loud on the caption's per-column claims too: the holistic block has a
+    # modern medial in every column, and a wrong initial or final in columns 2 to 5
+    assert all(MODERN_JUNG[0] <= v <= MODERN_JUNG[1] for v in cps_h[:, 1]), (
+        "a holistic prediction keeps an obsolete medial")
+    wrong = [c + 1 for c in range(len(sel))
+             if (cps_h[c, [0, 2]] != cps_s[c, [0, 2]]).any()]
+    assert wrong == [2, 3, 4, 5], (
+        f"fig:qualitative says the holistic block has a wrong initial or final in "
+        f"columns 2 to 5, but the columns are {wrong}")
 
     render([(crops[i], rows[i][1], to_str(cps_h[i]), to_str(cps_s[i]))
             for i in range(len(sel))])

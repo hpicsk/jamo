@@ -5,7 +5,7 @@ paper reports an ablation that fixes the slot-attention decoder's attention
 maps, a comparison of six output stages on held-out obsolete block types,
 repeated on a second corpus (AI Hub Old Hangul OCR) and with three times longer
 training, and transfer from printed and synthetic training. An appendix lists
-the ported designs and reports a page-level character detector.
+the ported designs, and the Limitations report a page-level character detector.
 
 ## Build
 

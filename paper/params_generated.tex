@@ -16,7 +16,6 @@
 % DECLARE: msChars | data/char_table.parquet, rows with media=필사본 | annotated characters
 % DECLARE: blocks | data/char_table.parquet, rows with category=block | blocks
 % DECLARE: residueLabels | data/char_table.parquet, rows the triple form rejects | labels
-% DECLARE: fillerRows | data/char_table.parquet, rows carrying a Unicode filler | annotations
 % DECLARE: msTypes | data/char_table.parquet, distinct nfd among manuscript blocks | block types
 % DECLARE: msTrainTypes | data/char_table.parquet, distinct nfd among manuscript training-publication blocks | obsolete types
 % DECLARE: heldTypes | data/splits/holdout_types.json | combinations
@@ -52,8 +51,6 @@
 % POP: msChars
 \newcommand{\manuscriptChars}{5{,}943{,}634\xspace}
 \newcommand{\manuscriptPct}{66.9\xspace}
-\newcommand{\woodblockPct}{22.0\xspace}
-\newcommand{\typePct}{11.1\xspace}
 % POP: blocks
 \newcommand{\obsoletePct}{18.6\xspace}
 % modern conjoining jamo positions, L+V+T
@@ -99,11 +96,6 @@
 \newcommand{\junkLabels}{8\xspace}
 \newcommand{\bareLetters}{2{,}721\xspace}
 \newcommand{\compatJamo}{2{,}720\xspace}
-% POP: fillerRows
-\newcommand{\fillerInitial}{41{,}756\xspace}
-% blocks encoding the medial slot with the jungseong filler
-% POP: fillerRows
-\newcommand{\fillerMedial}{5{,}247\xspace}
 
 % ===== Splits (generated) =====
 % POPULATION: detPages
@@ -232,6 +224,8 @@
 \newcommand{\matchedLeadMin}{4.0\xspace}
 % POP: heldTypeAvg
 \newcommand{\matchedLeadMax}{10.3\xspace}
+\newcommand{\repMatcherLongLo}{\ensuremath{-9.8}\xspace}
+\newcommand{\repMatcherLongHi}{\ensuremath{+24.8}\xspace}
 % POP: seenCrops
 \newcommand{\repMatcherSeen}{78.8\xspace}
 % POP: seenCrops
@@ -254,17 +248,24 @@
 \newcommand{\attnTvInitFinalHeld}{0.990\xspace}
 \newcommand{\attnTvInitFinalHeldSd}{0.004\xspace}
 \newcommand{\attnRowInit}{2.62\xspace}
+\newcommand{\attnRowInitSd}{0.04\xspace}
 \newcommand{\attnRowMed}{4.17\xspace}
+\newcommand{\attnRowMedSd}{0.12\xspace}
 \newcommand{\attnRowFin}{5.45\xspace}
+\newcommand{\attnRowFinSd}{0.10\xspace}
 \newcommand{\attnPosRowInit}{3.57\xspace}
+\newcommand{\attnPosRowInitSd}{0.07\xspace}
 \newcommand{\attnPosRowMed}{3.54\xspace}
+\newcommand{\attnPosRowMedSd}{0.03\xspace}
 \newcommand{\attnPosRowFin}{3.36\xspace}
+\newcommand{\attnPosRowFinSd}{0.11\xspace}
 \newcommand{\attnPosOrdered}{0\xspace}
 \newcommand{\attnCropTvInit}{0.70\xspace}
+\newcommand{\attnCropTvInitSd}{0.01\xspace}
 \newcommand{\attnEtaInitByMed}{0.799\xspace}
+\newcommand{\attnEtaInitByMedSd}{0.002\xspace}
 \newcommand{\attnEtaInitByInit}{0.017\xspace}
-\newcommand{\attnEtaMedByFin}{0.470\xspace}
-\newcommand{\attnEtaMedByMed}{0.103\xspace}
+\newcommand{\attnEtaInitByInitSd}{0.003\xspace}
 \newcommand{\attnEtaInitByMedPct}{79.9\xspace}
 \newcommand{\attnEtaInitByInitPct}{1.7\xspace}
 \newcommand{\attnShiftInitSeen}{\ensuremath{-1.50}\xspace}
@@ -274,8 +275,11 @@
 \newcommand{\attnShiftMedSeenSd}{0.02\xspace}
 \newcommand{\attnShiftMedSeenAbs}{0.81\xspace}
 \newcommand{\attnShiftInitHeld}{\ensuremath{-0.91}\xspace}
+\newcommand{\attnShiftInitHeldSd}{0.09\xspace}
 \newcommand{\attnShiftMedHeld}{\ensuremath{-0.80}\xspace}
+\newcommand{\attnShiftMedHeldSd}{0.07\xspace}
 \newcommand{\attnFrozenTv}{0.0000\xspace}
+\newcommand{\attnFrozenTvSd}{0.0000\xspace}
 
 % ===== Media-transfer scalars (generated) =====
 % POPULATION: printedEval
@@ -297,6 +301,7 @@
 % ===== Detector scalars (generated) =====
 % POPULATION: detEval
 \newcommand{\detFscore}{0.975\xspace}
+\newcommand{\detMissPct}{2.2\xspace}
 
 % ===== The second corpus, AI Hub Old Hangul OCR (generated) =====
 % POPULATION: repEval

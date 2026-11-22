@@ -270,8 +270,9 @@ PAGE_SIDE = 1536    # cached page canvas: median 필사본 page is 2560x2800 and
                     # median box 36x50 px, so the median character stays
                     # ~20x28 px — resolvable at DET_STRIDE. CHOSEN, from
                     # that arithmetic.
-DET_STRIDE = 4      # CHOSEN: CornerNet's heatmap output stride (sec:detection)
-# The detection-match criterion, the PASCAL VOC value sec:detection cites. The
+DET_STRIDE = 4      # CHOSEN: CornerNet's heatmap output stride (Law and Deng 2018)
+# The detection-match criterion of sec:detection, the PASCAL VOC value
+# (Everingham et al. 2010, IJCV 88:303-338). The
 # provider's own reference detector is not the anchor: its construction guide
 # reports Precision, Recall, mAP and F1-Score for that model (구축·활용
 # 가이드라인 sec. 7.2) without stating an IoU, and neither provider document

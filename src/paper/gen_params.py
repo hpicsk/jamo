@@ -128,8 +128,6 @@ POPULATIONS = {
     "blocks": ("data/char_table.parquet, rows with category=block", "blocks"),
     "residueLabels": ("data/char_table.parquet, rows the triple form rejects",
                       "labels"),
-    "fillerRows": ("data/char_table.parquet, rows carrying a Unicode filler",
-                   "annotations"),
     "msTypes": ("data/char_table.parquet, distinct nfd among manuscript blocks",
                 "block types"),
     "msTrainTypes": ("data/char_table.parquet, distinct nfd among manuscript "
@@ -165,8 +163,7 @@ POPULATIONS = {
 # marker, overridable per line).
 MACRO_POP = {
     "releasedPairs": "diskPages", "manuscriptChars": "msChars",
-    "manuscriptPct": "tableChars", "woodblockPct": "tableChars",
-    "typePct": "tableChars",
+    "manuscriptPct": "tableChars",
     "obsoletePct": "blocks",
     "modernJamo": "jamoInventory", "msObsoleteJamo": "msJamo",
     "msObsoleteTypes": "msTypes", "msObsoleteTypeMedian": "msTypeFreq",
@@ -175,7 +172,6 @@ MACRO_POP = {
     "holdoutPoolOne": "msTrainTypes", "holdoutPoolTwo": "msTrainTypes",
     "holdoutPoolThree": "msTrainTypes", "obsoleteBelowFloor": "msTrainTypes",
     "roundtripFailures": "blocks", "roundtripBlocks": "blocks",
-    "fillerInitial": "fillerRows", "fillerMedial": "fillerRows",
     "bandOne": "config", "bandTwo": "config", "bandThree": "config",
     "seed": "config", "epochs": "config", "batchSize": "config",
     "learningRate": "config", "weightDecay": "config",
@@ -260,8 +256,6 @@ def main():
     macro("manuscriptChars", ci(int(media["필사본"])),
           "released manuscript characters")
     macro("manuscriptPct", pct(media["필사본"] / len(df)))
-    macro("woodblockPct", pct(media["목판본"] / len(df)))
-    macro("typePct", pct(media["활자본"] / len(df)))
 
     n_obs = int(blocks["obsolete"].sum())
     macro("obsoletePct", pct(n_obs / n_blocks))
@@ -344,10 +338,6 @@ def main():
     sl = df.loc[df["category"] == "single_letter", "nfd"].astype(str)
     macro("compatJamo",
           ci(int(sl.map(lambda s: len(s) == 1 and 0x3130 <= ord(s) <= 0x318F).sum())))
-    macro("fillerInitial",
-          ci(int(blocks["nfd"].astype(str).str.startswith("ᅟ").sum())))
-    macro("fillerMedial", ci(int((blocks["V"] == FILLER_JUNG).sum())),
-          "blocks encoding the medial slot with the jungseong filler")
 
     # ---------------------------------------------------------------- splits
     group("Splits (generated)", "detPages")
@@ -682,6 +672,11 @@ def main():
           for m in ("triple", "featural")]
     macro("matchedLeadMin", pct(min(_l)))
     macro("matchedLeadMax", pct(max(_l)))
+    # sec:ranking prints the interval that shows the matcher's Held_f lead on
+    # the second corpus undetected after the longer retraining
+    _ml = pair("second", "held", probe_arms(("ccrclip",))[0], slot18, "crop")
+    macro("repMatcherLongLo", signed(100 * _ml["lo"], 1))
+    macro("repMatcherLongHi", signed(100 * _ml["hi"], 1))
     macro("repMatcherSeen", pct(smean(AGG5, "ccrclip", "crop")))
     macro("repMatcherSeenLong", pct(smean(AGG5, "ccrclip18", "crop")))
 
@@ -727,15 +722,17 @@ def main():
     macro("attnTvInitFinalHeldSd", f"{HELD['tv_LT']['sd']:.3f}")
     for slot, name in (("L", "Init"), ("V", "Med"), ("T", "Fin")):
         macro(f"attnRow{name}", f"{SEEN[f'centroid_{slot}_row']['mean']:.2f}")
+        macro(f"attnRow{name}Sd", f"{SEEN[f'centroid_{slot}_row']['sd']:.2f}")
     POS = ATTN["position_only"]
     for slot, name in (("L", "Init"), ("V", "Med"), ("T", "Fin")):
         macro(f"attnPosRow{name}", f"{POS[f'centroid_{slot}_row']['mean']:.2f}")
+        macro(f"attnPosRow{name}Sd", f"{POS[f'centroid_{slot}_row']['sd']:.2f}")
     macro("attnPosOrdered", str(POS["n_seeds_ordered"]))
     macro("attnCropTvInit", f"{SEEN['percrop_tv_L']['mean']:.2f}")
-    macro("attnEtaInitByMed", f3(SEEN["eta2_L_col_by_V"]["mean"]))
-    macro("attnEtaInitByInit", f3(SEEN["eta2_L_col_by_L"]["mean"]))
-    macro("attnEtaMedByFin", f3(SEEN["eta2_V_row_by_T"]["mean"]))
-    macro("attnEtaMedByMed", f3(SEEN["eta2_V_row_by_V"]["mean"]))
+    macro("attnCropTvInitSd", f"{SEEN['percrop_tv_L']['sd']:.2f}")
+    for key, name in (("eta2_L_col_by_V", "InitByMed"), ("eta2_L_col_by_L", "InitByInit")):
+        macro(f"attnEta{name}", f3(SEEN[key]["mean"]))
+        macro(f"attnEta{name}Sd", f3(SEEN[key]["sd"]))
     # sec:mechanism prints the two initial-column shares as percentages
     macro("attnEtaInitByMedPct", pct(SEEN["eta2_L_col_by_V"]["mean"]))
     macro("attnEtaInitByInitPct", pct(SEEN["eta2_L_col_by_L"]["mean"]))
@@ -743,13 +740,14 @@ def main():
         for key, name in (("d1_initial_col", "Init"), ("d2_medial_row", "Med")):
             m, sdv = cells(src[key])
             macro(f"attnShift{name}{tag}", m)
+            macro(f"attnShift{name}{tag}Sd", sdv)
             if tag == "Seen":
-                macro(f"attnShift{name}{tag}Sd", sdv)
                 # sec:mechanism states the direction in words, so the prose
                 # prints the size of the shift
                 macro(f"attnShift{name}{tag}Abs", f"{abs(src[key]['mean']):.2f}")
     FROZ = ATTN["frozen_test_seen"]
     macro("attnFrozenTv", f"{max(FROZ[f'percrop_tv_{s}']['mean'] for s in 'LVT'):.4f}")
+    macro("attnFrozenTvSd", f"{max(FROZ[f'percrop_tv_{s}']['sd'] for s in 'LVT'):.4f}")
 
     # -------------------------------------------------------- media transfer
     group("Media-transfer scalars (generated)", "printedEval")
@@ -798,6 +796,9 @@ def main():
     # operating threshold on the validation pages.
     DET = seed_runs("detector_metrics.json")
     macro("detFscore", f3(mean(per_seed(DET, "test", "f1"))))
+    # sec:detection: the share of annotated test characters that no predicted
+    # box finds, one minus the recall
+    macro("detMissPct", pct(1 - mean(per_seed(DET, "test", "recall"))))
 
     # ------------------------------------------------------- 504 second corpus
     group("The second corpus, AI Hub Old Hangul OCR (generated)", "repEval")

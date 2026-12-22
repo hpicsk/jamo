@@ -57,7 +57,8 @@ import pandas as pd
 import torch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from common.config import RESULT_DIR, SEEDS, FEAT_GRID, ATTN_HEADS, FEAT_DIM
+from common.config import (RESULT_DIR, SEEDS, FEAT_GRID, ATTN_HEADS, FEAT_DIM,
+                           V_RIGHT, V_BOTTOM)
 from train.train_recognizer import SlotDecoder, load_set
 
 DEV = "cuda:0"
@@ -66,11 +67,6 @@ N_HEADS, EMBED = ATTN_HEADS, FEAT_DIM   # SlotDecoder's nn.MultiheadAttention
 SETS = ("test_seen", "holdout_unseen_pubs")
 SLOTS = "LVT"
 
-# Standard placement of the modern jungseong (sec:norm): these medials set to
-# the right of the initial, those below it. Conjoining-jamo codepoints.
-V_RIGHT = (0x1161, 0x1162, 0x1163, 0x1164, 0x1165, 0x1166, 0x1167, 0x1168,
-           0x1175)
-V_BOTTOM = (0x1169, 0x116D, 0x116E, 0x1172, 0x1173)
 
 
 def spread(v):

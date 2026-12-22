@@ -19,6 +19,7 @@
 % DECLARE: msTypes | data/char_table.parquet, distinct nfd among manuscript blocks | block types
 % DECLARE: msTrainTypes | data/char_table.parquet, distinct nfd among manuscript training-publication blocks | obsolete types
 % DECLARE: heldTypes | data/splits/holdout_types.json | combinations
+% DECLARE: repHeldTypes | data/rep504/splits/holdout_types.json | combinations
 % DECLARE: detPages | data/pages/pages_index.parquet | pages
 % DECLARE: msCrops | data/crops/, manuscript pool | crops
 % DECLARE: printedCrops | data/crops/, full printed pool | printed-media crops
@@ -32,11 +33,11 @@
 % DECLARE: msTypeFreq | data/char_table.parquet, token counts of the manuscript obsolete block types | --
 % DECLARE: vocab | data/splits/, the training jamo vocabularies | --
 % DECLARE: seenCrops | results seen-type evaluation set, frequency-weighted | --
-% DECLARE: heldCrops | results held-out evaluation set, frequency-weighted | --
-% DECLARE: heldTypeAvg | results held-out evaluation set, type-averaged | --
+% DECLARE: heldCrops | results unseen-type evaluation set, frequency-weighted | --
+% DECLARE: heldTypeAvg | results unseen-type evaluation set, type-averaged | --
 % DECLARE: printedEval | results printed-transfer evaluation sets | --
 % DECLARE: repEval | data/rep504 results evaluation sets | --
-% DECLARE: attnCrops | results attention probe, held-out and seen crops | --
+% DECLARE: attnCrops | results attention probe, unseen-type and seen-type crops | --
 % DECLARE: detEval | data/pages/, detector test pages | --
 % DECLARE: config | src/common/config.py | --
 
@@ -196,13 +197,13 @@
 % POP: seenCrops
 \newcommand{\reaimSeen}{0.15\xspace}
 % POP: heldTypeAvg
-\newcommand{\fixedTripleLoType}{5.3\xspace}
+\newcommand{\fixedTripleLoType}{5.9\xspace}
 % POP: heldTypeAvg
-\newcommand{\fixedTripleHiType}{1.9\xspace}
+\newcommand{\fixedTripleHiType}{2.4\xspace}
 % POP: heldTypeAvg
-\newcommand{\repFixedTripleLoType}{\ensuremath{-3.8}\xspace}
+\newcommand{\repFixedTripleLoType}{\ensuremath{-4.2}\xspace}
 % POP: heldTypeAvg
-\newcommand{\repFixedTripleHiType}{\ensuremath{+0.8}\xspace}
+\newcommand{\repFixedTripleHiType}{\ensuremath{+1.2}\xspace}
 % POP: heldTypeAvg
 \newcommand{\slotFeaturalGainType}{15.9\xspace}
 \newcommand{\repMatcherSlotGainCrop}{16.7\xspace}
@@ -219,17 +220,10 @@
 \newcommand{\matcherBandFreq}{48.8\xspace}
 \newcommand{\slotBandFreq}{46.7\xspace}
 \newcommand{\seqBandFreqGap}{18.7\xspace}
-\newcommand{\seqBandRareGap}{0.3\xspace}
 % POP: heldTypeAvg
 \newcommand{\matchedLeadMin}{4.0\xspace}
 % POP: heldTypeAvg
 \newcommand{\matchedLeadMax}{10.3\xspace}
-\newcommand{\repMatcherLongLo}{\ensuremath{-9.8}\xspace}
-\newcommand{\repMatcherLongHi}{\ensuremath{+24.8}\xspace}
-% POP: seenCrops
-\newcommand{\repMatcherSeen}{78.8\xspace}
-% POP: seenCrops
-\newcommand{\repMatcherSeenLong}{72.5\xspace}
 % POP: config
 \newcommand{\stopEpochMin}{15\xspace}
 % POP: config
@@ -264,10 +258,18 @@
 \newcommand{\attnCropTvInitSd}{0.01\xspace}
 \newcommand{\attnEtaInitByMed}{0.799\xspace}
 \newcommand{\attnEtaInitByMedSd}{0.002\xspace}
+\newcommand{\attnEtaInitByMedPct}{79.9\xspace}
 \newcommand{\attnEtaInitByInit}{0.017\xspace}
 \newcommand{\attnEtaInitByInitSd}{0.003\xspace}
-\newcommand{\attnEtaInitByMedPct}{79.9\xspace}
 \newcommand{\attnEtaInitByInitPct}{1.7\xspace}
+\newcommand{\attnEtaInitByMedHeld}{0.437\xspace}
+\newcommand{\attnEtaInitByMedHeldSd}{0.009\xspace}
+\newcommand{\attnEtaInitByMedHeldPct}{43.7\xspace}
+\newcommand{\attnEtaInitByInitHeld}{0.455\xspace}
+\newcommand{\attnEtaInitByInitHeldSd}{0.034\xspace}
+\newcommand{\attnEtaInitByInitHeldPct}{45.5\xspace}
+% POP: heldCrops
+\newcommand{\attnRightBottomHeldPct}{7.9\xspace}
 \newcommand{\attnShiftInitSeen}{\ensuremath{-1.50}\xspace}
 \newcommand{\attnShiftInitSeenSd}{0.03\xspace}
 \newcommand{\attnShiftInitSeenAbs}{1.50\xspace}
@@ -280,6 +282,36 @@
 \newcommand{\attnShiftMedHeldSd}{0.07\xspace}
 \newcommand{\attnFrozenTv}{0.0000\xspace}
 \newcommand{\attnFrozenTvSd}{0.0000\xspace}
+\newcommand{\attnMoveRightInit}{0.84\xspace}
+\newcommand{\attnMoveRightInitSd}{0.01\xspace}
+\newcommand{\attnMoveDownInit}{0.91\xspace}
+\newcommand{\attnMoveDownInitSd}{0.01\xspace}
+\newcommand{\attnFlipRowInit}{2.60\xspace}
+\newcommand{\attnFlipRowInitSd}{0.09\xspace}
+\newcommand{\attnMoveRightMed}{0.84\xspace}
+\newcommand{\attnMoveRightMedSd}{0.01\xspace}
+\newcommand{\attnMoveDownMed}{0.85\xspace}
+\newcommand{\attnMoveDownMedSd}{0.03\xspace}
+\newcommand{\attnFlipRowMed}{4.28\xspace}
+\newcommand{\attnFlipRowMedSd}{0.15\xspace}
+\newcommand{\attnMoveRightFin}{0.81\xspace}
+\newcommand{\attnMoveRightFinSd}{0.02\xspace}
+\newcommand{\attnMoveDownFin}{0.47\xspace}
+\newcommand{\attnMoveDownFinSd}{0.11\xspace}
+\newcommand{\attnFlipRowFin}{5.33\xspace}
+\newcommand{\attnFlipRowFinSd}{0.09\xspace}
+\newcommand{\attnMoveMin}{0.47\xspace}
+\newcommand{\attnMoveMax}{0.91\xspace}
+\newcommand{\attnShiftInitMirror}{\ensuremath{-0.10}\xspace}
+\newcommand{\attnShiftInitMirrorSd}{0.06\xspace}
+\newcommand{\attnShiftInitFlip}{\ensuremath{-0.64}\xspace}
+\newcommand{\attnShiftInitFlipSd}{0.02\xspace}
+\newcommand{\attnShiftMedMirror}{\ensuremath{-0.15}\xspace}
+\newcommand{\attnShiftMedMirrorSd}{0.06\xspace}
+\newcommand{\attnShiftMedFlip}{\ensuremath{-0.33}\xspace}
+\newcommand{\attnShiftMedFlipSd}{0.10\xspace}
+\newcommand{\attnFlipOrdered}{5\xspace}
+\newcommand{\attnBlankOrdered}{1\xspace}
 
 % ===== Media-transfer scalars (generated) =====
 % POPULATION: printedEval
@@ -297,6 +329,14 @@
 \newcommand{\synthFonts}{2\xspace}
 % POP: synthCrops
 \newcommand{\synthMultiFonts}{39\xspace}
+% POP: repEval
+\newcommand{\repCrossSlotSeen}{84.9\xspace}
+% POP: repEval
+\newcommand{\repPrintedSeen}{39.2\xspace}
+% POP: repEval
+\newcommand{\repSynthMultiSeen}{2.2\xspace}
+% POP: repEval
+\newcommand{\repSlotSeen}{93.1\xspace}
 
 % ===== Detector scalars (generated) =====
 % POPULATION: detEval
@@ -317,3 +357,15 @@
 \newcommand{\repTrainCrops}{603{,}704\xspace}
 % POP: repTypes
 \newcommand{\repTypes}{2{,}159\xspace}
+% POP: repHeldTypes
+\newcommand{\repYesTypes}{32\xspace}
+% POP: heldTypes
+\newcommand{\araeTypes}{108\xspace}
+% POP: repHeldTypes
+\newcommand{\repAraeTypes}{98\xspace}
+% POP: heldTypeAvg
+\newcommand{\otherLeadType}{15.1\xspace}
+% POP: heldTypeAvg
+\newcommand{\repOtherLeadType}{6.0\xspace}
+\newcommand{\repYesSeenMax}{30.6\xspace}
+\newcommand{\repOtherSeenMin}{79.1\xspace}

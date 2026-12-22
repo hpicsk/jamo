@@ -28,6 +28,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import unicodedata
 from collections import Counter
 
 import numpy as np
@@ -41,7 +42,8 @@ from common.config import (CHAR_TABLE, CROP_DIR, SPLIT_DIR, RESULT_DIR, REF_SEED
                            CAP_TRAIN_PER_TYPE, CAP_EVAL_PER_TYPE, SEEDS, EPOCHS,
                            CROP_SIZE, HOLDOUT_BANDS, HOLDOUT_PER_BAND,
                            IOU_THRESH, PANEL, PANEL_KEYS,
-                           panel_without, probe_arms)
+                           panel_without, probe_arms, TITLE_FOLD_SUBDIR, TITLE_FOLDS,
+                           V_RIGHT, V_BOTTOM)
 from common.stats import t_crit
 from paper import gen_params
 
@@ -308,7 +310,7 @@ def test_setup_official_page():
         f"publications are absent from the official training split")
 
 
-# sec:holdout — held-out types: components remain attested after removal
+# sec:holdout — unseen types: components remain attested after removal
 held = json.load(open(os.path.join(SPLIT_DIR, "holdout_types.json")))["held"]
 held_types = {h["nfd"] for h in held}
 train_pubs = {p for p, s in ps["pub_split"].items() if s == "train"}
@@ -321,9 +323,9 @@ def test_holdout_held_out():
     for h in held:
         for c in h["nfd"]:
             assert c in remaining_jamo, (
-                f"Manuscript claims 'training still shows each jamo of a "
-                f"held-out combination in several blocks' (sec:holdout) but "
-                f"component U+{ord(c):04X} of held-out block {h['nfd']!r} is "
+                f"Manuscript claims 'training still shows each jamo of an "
+                f"unseen combination in several blocks' (sec:holdout) but "
+                f"component U+{ord(c):04X} of unseen block {h['nfd']!r} is "
                 f"unattested in remaining training types")
 
 
@@ -333,7 +335,7 @@ def assert_holdout_current(corpus, held_rows, ms_train_blocks):
     Regenerating a char table without re-running build_splits is the
     ground-truth drift that silently invalidates every downstream number: the
     obsolescence rule changed once already (the filler correction in sec:norm)
-    and reshuffled 39 of the 504 corpus's 180 held-out types. Rather than
+    and reshuffled 39 of the 504 corpus's 180 unseen types. Rather than
     duplicate build_splits' selection logic here, this checks the two
     properties selection recorded -- each held type is obsolete under the
     current rule, and its train_freq matches the current count.
@@ -342,9 +344,9 @@ def assert_holdout_current(corpus, held_rows, ms_train_blocks):
     obs = set(ms_train_blocks.loc[ms_train_blocks["obsolete"], "nfd"].unique())
     stale = [h["nfd"] for h in held_rows if h["nfd"] not in obs]
     assert not stale, (
-        f"Manuscript claims the {corpus} holdout removes 'obsolete block "
-        f"combinations' (sec:holdout) under the obsolescence rule of sec:norm, "
-        f"but {len(stale)} committed held-out types are not obsolete against "
+        f"Manuscript claims the {corpus} unseen combinations are 'obsolete block "
+        f"types' (sec:holdout) under the obsolescence rule of sec:norm, "
+        f"but {len(stale)} committed unseen types are not obsolete against "
         f"the char table on disk: {stale[:5]} -- the split is stale, re-run "
         f"src/corpus/build_splits.py and retrain")
     drifted = [(h["nfd"], h["train_freq"], int(freq.get(h["nfd"], 0)))
@@ -378,7 +380,7 @@ def test_setup_train_crops():
 
 
 # tab:setup — "Training crops \trainCrops of \trainCropsUncapped"; sec:setup —
-# "held-out combinations are not
+# "unseen combinations are not
 # capped". Pins both the post-cap count the manuscript prints and the pre-cap
 # pool it is quoted against, so the cap cannot silently change size.
 def test_setup_train_crops_2():
@@ -394,25 +396,25 @@ def test_setup_train_crops_2():
         f"{tri['train_crops']:,} is not below the pre-cap {_uncapped:,}")
 
 
-# The asymmetry the manuscript discloses: held-out crops are uncapped, so at
-# least one held-out type exceeds the evaluation cap that binds test_seen.
+# The asymmetry the manuscript discloses: unseen-type crops are uncapped, so at
+# least one unseen type exceeds the evaluation cap that binds test_seen.
 def test_setup_train_crops_3():
     _held_freq = Counter(_ms[_ms["nfd"].astype(str).isin(
         {h["nfd"] for h in held})]["nfd"].astype(str).tolist())
     assert max(_held_freq.values()) > CAP_EVAL_PER_TYPE, (
-        f"tab:setup prints 'Held-out combinations \\holdoutTotal, crops uncapped' "
+        f"tab:setup prints 'Unseen combinations \\holdoutTotal, crops uncapped' "
         f"while "
         f"evaluation crops are capped at {CAP_EVAL_PER_TYPE} per type "
-        f"(sec:setup) but no held-out type exceeds that cap, so the stated "
+        f"(sec:setup) but no unseen type exceeds that cap, so the stated "
         f"asymmetry has no effect and the sentence overclaims")
 
 
 def test_setup_train_crops_4():
     band_counts = pd.Series([h["band"] for h in held]).value_counts()
     assert len(held) == 180 and (band_counts == 60).all(), (
-        f"Manuscript claims the holdout 'removes from training \\holdoutTotal "
+        f"Manuscript claims 'We exclude from training \\holdoutTotal "
         f"obsolete block types' = 180 (sec:holdout), and that each band 'contributes "
-        f"\\holdoutPerBand held-out combinations' = 60 (app:labels) but "
+        f"\\holdoutPerBand unseen combinations' = 60 (app:labels) but "
         f"split has {len(held)} ({band_counts.to_dict()})")
 
 
@@ -500,7 +502,7 @@ def sd(v):
 
 
 # sec:transfer — "Trained on \printedTrainCrops printed-media crops, the decoder
-# reaches \printedSeen% on manuscript seen types and \printedHeld% on held-out
+# reaches \printedSeen% on manuscript seen types and \printedHeld% on unseen
 # combinations ... The same printed training reaches \printedVal% on printed
 # pages of publications outside its training set", with sec:sources stating that the printed vocabulary "contains
 # every jamo of the manuscript test sets" (the vocabulary and unreachable-share
@@ -716,7 +718,7 @@ held5 = json.load(open(os.path.join(REP504_SPLITS, "holdout_types.json")))["held
 def test_replication_holdout_total():
     band5 = pd.Series([h["band"] for h in held5]).value_counts()
     assert len(held5) == 180 and (band5 == 60).all(), (
-        f"Manuscript claims 'The second corpus's \\holdoutTotal held-out "
+        f"Manuscript claims 'The second corpus's \\holdoutTotal unseen "
         f"combinations are drawn under the same condition from the same three "
         f"bands' (sec:holdout), so 180 at "
         f"\\holdoutPerBand = 60 per band, but split has {len(held5)} "
@@ -864,10 +866,11 @@ def test_corpus_shared_letter():
 # Results. Every exact-match number is a mean over config.SEEDS from the
 # aggregate that src/analysis/aggregate_seeds.py writes. Every comparison the
 # manuscript prints is the mean of the per-seed differences with a 95% interval
-# whose variance adds the variance across evaluation block types to the
+# whose variance adds the variance across evaluation block types and the
+# delete-one-title jackknife variance across the titles of the test crops to the
 # variance across seeds (app:intervals). The suite forms that interval here
-# from per_type_counts.parquet with its own code, so the generator's
-# computation is not checked against itself.
+# from the per_type_<model>.parquet counts with its own code, so the
+# generator's computation is not checked against itself.
 # ---------------------------------------------------------------------------
 AGG = json.load(open(os.path.join(RESULT_DIR, "seeds", "aggregate.json")))
 AGG5 = json.load(open(os.path.join(REP504, "seeds", "aggregate.json")))
@@ -886,6 +889,36 @@ def _per_type(root):
 
 
 PT = {"primary": _per_type(RESULT_DIR), "second": _per_type(REP504)}
+# The five-fold split by title (common.config, JAMO_SPLIT=titlefold): the
+# three recognizers of the ablation, trained on four folds and scored on the
+# fifth. Each title is tested in one fold only, so the five folds' counts
+# concatenate into one evaluation set per seed. sec:holdout: the split scores
+# the publication split's unseen combinations except those that one fold's
+# training publications leave ineligible.
+def _title_folds(data_dir):
+    folds = [os.path.join(data_dir, TITLE_FOLD_SUBDIR, f"fold{k}")
+             for k in range(TITLE_FOLDS)]
+    ineligible = set().union(*(json.load(open(os.path.join(
+        f, "splits", "titlefold.json")))["ineligible_unseen_types"] for f in folds))
+    d = pd.concat([_per_type(os.path.join(f, "results")) for f in folds],
+                  ignore_index=True)
+    assert not d.duplicated(["set", "model", "seed", "nfd", "title"]).any(), (
+        f"{data_dir}: a (block type, title) cell is scored in two folds")
+    return d[~d["nfd"].isin(ineligible)], ineligible
+
+
+PT["primary_title"], _INELIGIBLE_PRIMARY = _title_folds(os.path.dirname(RESULT_DIR))
+PT["second_title"], _INELIGIBLE_SECOND = _title_folds(os.path.dirname(REP504))
+
+
+def test_title_split_folds_and_unscored_combinations():
+    assert TITLE_FOLDS == 5, (
+        f"Manuscript claims the split by title deals whole titles 'into five "
+        f"folds' (sec:holdout) but config.TITLE_FOLDS is {TITLE_FOLDS}")
+    assert not _INELIGIBLE_PRIMARY and len(_INELIGIBLE_SECOND) == 2, (
+        f"Manuscript claims the split by title scores the unseen combinations "
+        f"'except two on the second corpus' (tab:budget) but the folds leave "
+        f"{sorted(_INELIGIBLE_PRIMARY)} and {sorted(_INELIGIBLE_SECOND)} ineligible")
 BAND_OF = {"primary": {h["nfd"]: h["band"] for h in json.load(open(
                os.path.join(SPLIT_DIR, "holdout_types.json")))["held"]},
            "second": {h["nfd"]: h["band"] for h in json.load(open(
@@ -903,12 +936,21 @@ def smean(agg, m, w):
     return agg["models"]["test_seen"][m][w]["mean"]
 
 
-def _acc(corpus, s, m, band=None):
-    """(seeds x types) per-type accuracy and per-type crop counts."""
+def _cells(corpus, s, m, band=None):
+    """Model m's counts on eval set s, one row per seed, block type and title."""
     d = PT[corpus]
     d = d[(d["set"] == _SET[s]) & (d["model"] == m)]
     if band is not None:
         d = d[d["nfd"].map(BAND_OF[corpus]) == band]
+    assert len(d) and "title" in d.columns, (
+        f"{corpus} {s} {m} {band}: no per-type counts by title")
+    return d[["seed", "nfd", "title", "n", "correct"]]
+
+
+def _acc(corpus, s, m, band=None):
+    """(seeds x types) per-type accuracy and per-type crop counts."""
+    d = (_cells(corpus, s, m, band).groupby(["seed", "nfd"], as_index=False)
+         [["n", "correct"]].sum())
     acc = d.pivot(index="seed", columns="nfd", values="correct")
     n = d.groupby("nfd")["n"].first().reindex(acc.columns)
     assert sorted(acc.index) == sorted(SEEDS) and acc.notna().all().all(), (
@@ -916,49 +958,90 @@ def _acc(corpus, s, m, band=None):
     return acc.sort_index().to_numpy(float) / n.to_numpy(float), n.to_numpy(float)
 
 
-def contrast(corpus, s, a, b, w, band=None):
-    """acc(a) - acc(b) in points: (diff, se, lo, hi). The variance is the
-    across-seed variance of the per-seed differences over the seed count, plus
-    the across-type variance of the seed-averaged per-type differences,
-    weighted as the measure weights the types; t keeps df = seeds - 1."""
-    xa, n = _acc(corpus, s, a, band)
-    xb, nb = _acc(corpus, s, b, band)
-    assert (n == nb).all()
-    w_c = n / n.sum() if w == "crop" else np.full(len(n), 1 / len(n))
-    d = xa - xb
-    per_seed_d = d @ w_c
-    S, Ct = d.shape
-    diff = per_seed_d.mean()
-    v = per_seed_d.var(ddof=1) / S + Ct / (Ct - 1) * (
-        w_c ** 2 * (d.mean(0) - diff) ** 2).sum()
+def _title_var(frame, estimate):
+    """Delete-one-title jackknife variance of estimate(frame without the rows
+    of one title), over the titles in frame."""
+    titles = sorted(frame["title"].unique())
+    if len(titles) < 2:
+        return 0.0
+    th = np.array([estimate(frame[frame["title"] != u]) for u in titles])
+    return (len(th) - 1) / len(th) * float(((th - th.mean()) ** 2).sum())
+
+
+def _frames_contrast(ca, cb, w):
+    """acc(a) - acc(b) in points, (diff, se, lo, hi), from two count frames with
+    the columns seed, nfd, title, n and correct over the same cells. The
+    variance is the across-seed variance of the per-seed differences over the
+    seed count, plus the across-type variance of the seed-averaged per-type
+    differences, weighted as the measure weights the types, plus the
+    delete-one-title jackknife variance of the mean difference; t keeps
+    df = seeds - 1."""
+    m = ca.merge(cb, on=["seed", "nfd", "title", "n"], suffixes=("_a", "_b"),
+                 validate="one_to_one")
+    assert len(m) == len(ca) == len(cb), "the two count frames differ in cells"
+
+    def per_seed(frame):
+        g = frame.groupby(["seed", "nfd"])[["n", "correct_a", "correct_b"]].sum()
+        g["d"] = (g["correct_a"] - g["correct_b"]) / g["n"]
+        if w == "crop":
+            tot = g.groupby(level="seed")[["n", "correct_a", "correct_b"]].sum()
+            return (tot["correct_a"] - tot["correct_b"]) / tot["n"], g
+        return g["d"].groupby(level="seed").mean(), g
+
+    ps, g = per_seed(m)
+    S = len(ps)
+    assert sorted(ps.index) == sorted(SEEDS), f"seeds {list(ps.index)}"
+    diff = float(ps.mean())
+    dbar = g["d"].groupby(level="nfd").mean()
+    n_t = g["n"].groupby(level="nfd").first()
+    w_c = n_t / n_t.sum() if w == "crop" else pd.Series(1 / len(n_t), n_t.index)
+    v = (float(ps.var(ddof=1)) / S
+         + len(n_t) / (len(n_t) - 1) * float((w_c ** 2 * (dbar - diff) ** 2).sum())
+         + _title_var(m, lambda f: float(per_seed(f)[0].mean())))
     se = math.sqrt(v)
     t = t_crit(S)
     return 100 * diff, 100 * se, 100 * (diff - t * se), 100 * (diff + t * se)
 
 
+def contrast(corpus, s, a, b, w, band=None):
+    """acc(a) - acc(b) in points: (diff, se, lo, hi), with the interval of
+    _frames_contrast."""
+    return _frames_contrast(_cells(corpus, s, a, band), _cells(corpus, s, b, band), w)
+
+
+def transfer_cells(stem, s, corpus="primary"):
+    """A primary-corpus run's counts on eval set s of the corpus under every
+    seed, one row per seed, block type and title
+    (src/analysis/score_transfer.py). On the primary corpus the counts are
+    checked against the run's recorded exact accuracy; on the second no run has
+    one."""
+    frames = []
+    for seed in SEEDS:
+        sd_dir = os.path.join(RESULT_DIR, "seeds", str(seed))
+        root = sd_dir if corpus == "primary" else os.path.join(REP504, "seeds", str(seed))
+        d = pd.read_parquet(os.path.join(root, f"transfer_{stem}_counts.parquet"))
+        d = d[d["set"] == _SET[s]].assign(seed=seed)
+        assert len(d), f"transfer_{stem} seed {seed}: no {_SET[s]} counts on the {corpus} corpus"
+        if corpus == "primary":
+            rec = json.load(open(os.path.join(sd_dir, f"transfer_{stem}_metrics.json")))
+            assert math.isclose(d["correct"].sum() / d["n"].sum(),
+                                rec[_SET[s]]["overall"]["exact"], abs_tol=1e-12), (
+                f"transfer_{stem} seed {seed}: the counts do not reproduce the "
+                f"recorded exact accuracy on {_SET[s]}")
+        frames.append(d)
+    return pd.concat(frames, ignore_index=True)[["seed", "nfd", "title", "n", "correct"]]
+
+
 def bounded_contrast(d, type_var):
     """Mean of the per-seed differences d in points, with the interval of
-    contrast() whose second term, the variance across evaluation block types,
-    is replaced by type_var, an upper bound on it. A transfer run recorded its
-    overall accuracies only, so its per-type differences are unknown and the
-    bound stands in for the term. Returns (diff, lo, hi)."""
+    _frames_contrast whose second and third terms are replaced by type_var. A
+    difference between two evaluation sets pairs no block types, so an upper
+    bound on each set's across-type variance, with the title term of a set
+    that has titles, stands in for those terms. Returns (diff, lo, hi)."""
     d = np.asarray(d, dtype=float)
     se = math.sqrt(d.var(ddof=1) / len(d) + type_var)
     t = t_crit(len(d))
     return 100 * d.mean(), 100 * (d.mean() - t * se), 100 * (d.mean() + t * se)
-
-
-def seen_type_bound(acc_a, acc_b):
-    """Upper bound on contrast()'s across-type term for the difference between
-    two runs' accuracies on the primary corpus's seen-type test crops, from the
-    runs' per-seed overall accuracies acc_a and acc_b alone. With w_c a type's
-    share of the crops, the term's sum of w_c^2 (dbar_c - D)^2 is at most the
-    largest w_c times the sum of w_c dbar_c^2. Per-type accuracies lie in
-    [0, 1], so dbar_c^2 is at most the seed mean of a_sc + b_sc, whose weighted
-    sum over the types is the two overall accuracies."""
-    _, n = _acc("primary", "seen", "slotattn")
-    return (len(n) / (len(n) - 1) * n.max() / n.sum()
-            * (mean(acc_a) + mean(acc_b)))
 
 
 def set_type_bound(acc, largest_share):
@@ -971,27 +1054,39 @@ def set_type_bound(acc, largest_share):
 
 
 def ratio_contrast(a, b):
-    """The difference between two recognizers' shares of their wrong held-out
+    """The difference between two recognizers' shares of their wrong unseen
     predictions that name a training block type, in points, with the interval
-    of contrast(). A share is a ratio of sums over the held-out types, so a
+    of _frames_contrast. A share is a ratio of sums over the unseen types, so a
     type's term in the across-type variance is its linearized contribution,
     the type's such predictions minus the share times its wrong predictions,
     over all wrong predictions. When both recognizers err equally often on
-    every type, the contribution is contrast()'s w_c (d_c - D). Returns
-    (diff, lo, hi)."""
-    per = {m: [json.load(open(os.path.join(RESULT_DIR, "seeds", str(s),
-                                           f"recognizer_error_analysis_{m}.json")))["per_type"]
-               for s in SEEDS] for m in (a, b)}
-    types = sorted(per[a][0])
-    assert all(sorted(p) == types for m in per for p in per[m]), (
-        "the error analyses do not cover the same held-out types")
+    every type, the contribution is the w_c (d_c - D) of _frames_contrast. The
+    title term is the delete-one-title jackknife variance of the mean
+    difference of the shares. Returns (diff, lo, hi)."""
+    cells = pd.concat([
+        pd.DataFrame(json.load(open(os.path.join(
+            RESULT_DIR, "seeds", str(s), f"recognizer_error_analysis_{m}.json")))
+            ["per_cell"], columns=["nfd", "title", "wrong", "snap"])
+        .assign(model=m, seed=s)
+        for m in (a, b) for s in SEEDS], ignore_index=True)
+    by_type = cells.groupby(["model", "seed", "nfd"])[["wrong", "snap"]].sum()
+    types = sorted(by_type.loc[a].index.get_level_values("nfd").unique())
+    assert all(sorted(by_type.loc[(m, s)].index) == types
+               for m in (a, b) for s in SEEDS), (
+        "the error analyses do not cover the same unseen types")
 
     def linearized(m):
-        x = np.array([[p[t] for t in types] for p in per[m]], dtype=float)
+        x = np.stack([by_type.loc[(m, s)].reindex(types).to_numpy(dtype=float)
+                      for s in SEEDS])
         wrong, snap = x[..., 0], x[..., 1]
         total = wrong.sum(1, keepdims=True)
         share = snap.sum(1, keepdims=True) / total
         return share[:, 0], (snap - share * wrong) / total
+
+    def mean_diff(frame):
+        tot = frame.groupby(["model", "seed"])[["wrong", "snap"]].sum()
+        share = tot["snap"] / tot["wrong"]
+        return float((share.loc[a] - share.loc[b]).mean())
 
     ra, ua = linearized(a)
     rb, ub = linearized(b)
@@ -1000,7 +1095,8 @@ def ratio_contrast(a, b):
             f"the per-type counts of {m} do not sum to its recorded rates")
     d = ra - rb
     z = (ua - ub).mean(0)
-    se = math.sqrt(d.var(ddof=1) / len(d) + len(z) / (len(z) - 1) * (z ** 2).sum())
+    se = math.sqrt(d.var(ddof=1) / len(d) + len(z) / (len(z) - 1) * (z ** 2).sum()
+                   + _title_var(cells, mean_diff))
     t = t_crit(len(d))
     return 100 * d.mean(), 100 * (d.mean() - t * se), 100 * (d.mean() + t * se)
 
@@ -1024,30 +1120,31 @@ def _close(got, printed, what, quote, slug):
         f"data give {got:.3f}")
 
 
-# sec:mechanism and the abstract: "When every held-out combination counts once,
-# the slot-attention decoder reads held-out combinations more accurately than
-# the grapheme-decomposition classifier"; "The decoder leads by
-# \slotTripleGainType points on Held_t on the primary corpus and by
-# \repSlotTripleGainType points on the second. No lead of the decoder on
-# Held_f is detected on either corpus."
+# sec:mechanism and the abstract: "On Unseen_t, the slot-attention decoder
+# reads the unseen combinations more accurately than the grapheme-decomposition
+# classifier by \slotTripleGainType points on the primary corpus and by
+# \repSlotTripleGainType on the second. On Unseen_f, however, no difference is
+# detected on either corpus after \epochs epochs."
 def test_mechanism_decoder_leads_classifier():
     both = {c: contrast(c, "held", "slotattn", "triple", "type")[:2] for c in CORPORA}
     assert not holm_both(both), (
-        f"Manuscript claims the decoder leads the classifier on Held_t on both "
-        f"corpora, 'The decoder leads by' on each (sec:mechanism), but "
+        f"Manuscript claims the decoder 'reads the unseen combinations more "
+        f"accurately than the grapheme-decomposition classifier' on Unseen_t on "
+        f"both corpora (sec:mechanism), but "
         f"{holm_both(both)} do not survive Holm's correction over the two")
     for corpus, printed in (("primary", 7.2), ("second", REP_SLOT_TRIPLE_TYPE)):
         d, _, lo, hi = contrast(corpus, "held", "slotattn", "triple", "type")
         assert lo > 0, (
-            f"Manuscript claims 'the slot-attention decoder reads held-out "
+            f"Manuscript claims 'the slot-attention decoder reads the unseen "
             f"combinations more accurately than the grapheme-decomposition "
-            f"classifier' (sec:mechanism) but on the {corpus} corpus the Held_t "
+            f"classifier' (sec:mechanism) but on the {corpus} corpus the Unseen_t "
             f"interval is [{lo:+.2f}, {hi:+.2f}]")
-        _close(d, printed, f"the decoder's Held_t lead on the {corpus} corpus",
-               "The decoder leads by", "sec:mechanism")
+        _close(d, printed, f"the decoder's Unseen_t lead on the {corpus} corpus",
+               "more accurately than the grapheme-decomposition classifier",
+               "sec:mechanism")
         _, _, lo, hi = contrast(corpus, "held", "slotattn", "triple", "crop")
         assert lo < 0 < hi, (
-            f"Manuscript claims 'On Held_f, however, no difference is detected on either "
+            f"Manuscript claims 'On Unseen_f, however, no difference is detected on either "
             f"corpus' (sec:mechanism) but on the {corpus} corpus the "
             f"interval is [{lo:+.2f}, {hi:+.2f}]")
 
@@ -1056,9 +1153,9 @@ REP_SLOT_TRIPLE_TYPE = 3.1   # \repSlotTripleGainType, sec:mechanism
 
 
 # sec:mechanism: "On the primary corpus, the fixed-attention variant reaches
-# \frozenHeldType% Held_t and \frozenHeld% Held_f, \reaimGainType and
-# \reaimGainCrop points below the decoder, whereas it reads seen block types
-# only \reaimSeen points less accurately."
+# \frozenHeldType% Unseen_t and \frozenHeld% Unseen_f, \reaimGainType and
+# \reaimGainCrop points below the decoder, whereas on seen block types its
+# difference from the decoder, \reaimSeen points, is not detected."
 def test_mechanism_fixing_maps_costs_held_out():
     _close(100 * hmean(AGG, "slotattn_frozen", "type"), 50.1, "\\frozenHeldType",
            "the fixed-attention variant reaches", "sec:mechanism")
@@ -1067,39 +1164,181 @@ def test_mechanism_fixing_maps_costs_held_out():
     for w, printed in (("type", 9.0), ("crop", 10.2)):
         d, _, lo, hi = contrast("primary", "held", "slotattn", "slotattn_frozen", w)
         assert lo > 0, (
-            f"Manuscript claims 'Fixing the attention maps removes the decoder's "
-            f"lead' with the variant 'points below the decoder' (sec:mechanism) "
-            f"but the {w} interval is [{lo:+.2f}, {hi:+.2f}]")
+            f"Manuscript claims 'Fixing the attention maps lowers the decoder's "
+            f"Unseen_t' with the variant 'points below the decoder' "
+            f"(sec:mechanism) but the {w} interval is [{lo:+.2f}, {hi:+.2f}]")
         _close(d, printed, f"the variant's {w} cost", "points below the decoder",
                "sec:mechanism")
-    lo_t = contrast("primary", "held", "slotattn", "slotattn_frozen", "type")[2]
     ds, _, slo, shi = contrast("primary", "seen", "slotattn", "slotattn_frozen", "crop")
-    assert math.isclose(ds, 0.15, abs_tol=0.005) and slo > 0 and shi < lo_t, (
-        f"Manuscript claims the variant falls below the decoder 'whereas it "
-        f"reads seen block types only \\reaimSeen points less accurately' "
-        f"(sec:mechanism) but the seen cost is {ds:.3f} [{slo:+.2f}, {shi:+.2f}] "
-        f"against a held-out cost whose interval starts at {lo_t:+.2f}")
+    assert math.isclose(ds, 0.15, abs_tol=0.005) and slo < 0 < shi, (
+        f"Manuscript claims 'on seen block types its difference from the "
+        f"decoder, \\reaimSeen points, is not detected' (sec:mechanism) but the "
+        f"difference is {ds:.3f} [{slo:+.2f}, {shi:+.2f}]")
 
 
 # sec:mechanism: "The 95% interval of the variant's difference from the
-# classifier on Held_t runs from \fixedTripleLoType points below to
-# \fixedTripleHiType points above, so attention maps that stay fixed do not
-# reproduce the decoder's lead of \slotTripleGainType points." The first
-# contribution: "leaves no detected difference from the grapheme-decomposition
+# grapheme-decomposition classifier on Unseen_t runs from \fixedTripleLoType
+# points below to \fixedTripleHiType points above on the primary corpus and from
+# \repFixedTripleLoType to \repFixedTripleHiType points on the second, so
+# attention maps that stay fixed do not reproduce the decoder's lead on either
+# corpus." The first
+# contribution: "leaves it no detected lead over the grapheme-decomposition
 # classifier".
 def test_mechanism_fixed_maps_against_classifier():
     d, _, lo, hi = contrast("primary", "held", "slotattn_frozen", "triple", "type")
     assert lo < 0 < hi, (
-        f"Manuscript claims the variant 'leaves no detected difference from the "
-        f"grapheme-decomposition classifier' (sec:intro) but the interval is [{lo:+.2f}, {hi:+.2f}]")
-    _close(-lo, 5.3, "\\fixedTripleLoType", "runs from", "sec:mechanism")
-    _close(hi, 1.9, "\\fixedTripleHiType", "runs from", "sec:mechanism")
+        f"Manuscript claims fixing the maps 'leaves it no detected lead over the "
+        f"grapheme-decomposition classifier' (sec:intro) and that the interval "
+        f"'runs from' below 0 to above 0 (sec:mechanism) but the interval is "
+        f"[{lo:+.2f}, {hi:+.2f}]")
+    _close(-lo, 5.9, "\\fixedTripleLoType", "runs from", "sec:mechanism")
+    _close(hi, 2.4, "\\fixedTripleHiType", "runs from", "sec:mechanism")
     lead_lo = contrast("primary", "held", "slotattn", "triple", "type")[2]
     assert hi < lead_lo, (
         f"Manuscript claims 'attention maps that stay fixed do not reproduce "
         f"the decoder's lead' (sec:mechanism) but the variant's bound above the "
         f"classifier, {hi:+.2f}, reaches the decoder's lead, whose interval "
         f"starts at {lead_lo:+.2f}")
+
+
+# sec:mechanism: "The medial of \araeTypes unseen combinations on the primary
+# corpus and of \repAraeTypes on the second is arae-a or arae-a-i. On both corpora
+# after \epochs epochs, the decoder's Unseen_t lead over the variant is detected
+# on these combinations and on the others, whereas its lead over the classifier
+# is detected only on the others, by \otherLeadType points on the primary corpus
+# and \repOtherLeadType on the second (tab:budget)."
+def _arae_medial(nfd):
+    return unicodedata.name(nfd[1]) in ("HANGUL JUNGSEONG ARAEA",
+                                        "HANGUL JUNGSEONG ARAEA-I")
+
+
+for _c in CORPORA:
+    _m = PT[_c]["nfd"].map(_arae_medial)
+    PT[_c + "_arae"], PT[_c + "_noarae"] = PT[_c][_m], PT[_c][~_m]
+
+
+def test_mechanism_by_medial():
+    for corpus, types, printed in (("primary", 108, 15.1), ("second", 98, 6.0)):
+        n = sum(map(_arae_medial, BAND_OF[corpus]))
+        assert n == types, (
+            f"Manuscript claims 'The medial of {types} unseen combinations' is "
+            f"arae-a or arae-a-i (sec:mechanism) but the {corpus} corpus's list "
+            f"holds {n}")
+        for part in ("_arae", "_noarae"):
+            _, _, lo, hi = contrast(corpus + part, "held", "slotattn",
+                                    "slotattn_frozen", "type")
+            assert lo > 0, (
+                f"Manuscript claims 'the decoder's Unseen_t lead over the variant "
+                f"is detected on these combinations and on the others' "
+                f"(sec:mechanism) but on {corpus}{part} the interval is "
+                f"[{lo:+.2f}, {hi:+.2f}]")
+        d, _, lo, _ = contrast(corpus + "_noarae", "held", "slotattn", "triple", "type")
+        _, _, lo_a, hi_a = contrast(corpus + "_arae", "held", "slotattn", "triple", "type")
+        assert lo > 0 and lo_a < 0 < hi_a, (
+            f"Manuscript claims 'its lead over the classifier is detected only on "
+            f"the others' (sec:mechanism) but on the {corpus} corpus the interval "
+            f"starts at {lo:+.2f} on the others and is [{lo_a:+.2f}, {hi_a:+.2f}] "
+            f"with arae-a or arae-a-i")
+        _close(d, printed, f"the lead on the {corpus} corpus's other combinations",
+               "detected only on the others", "sec:mechanism")
+
+
+# sec:mechanism: "Retrained for \budgetEpochs epochs, and trained on the split by
+# title, the decoder keeps its leads over the classifier and the variant on
+# Unseen_t on both corpora, and the variant never leads the classifier. On
+# Unseen_f, the longer training adds a lead over the classifier on the second
+# corpus, whereas on the split by title only the decoder's lead over the variant
+# on the primary corpus is detected." tab:budget (b) prints the intervals. The
+# first sentence ranges over eight leads, so Holm's correction runs over the
+# eight. The second names the only detected difference among the six
+# comparisons on the split by title, so every other interval there crosses 0.
+CHECK_CELLS = {("primary", "18"): ("primary", "18"), ("second", "18"): ("second", "18"),
+               ("primary", "title"): ("primary_title", ""),
+               ("second", "title"): ("second_title", "")}
+def test_mechanism_checks():
+    leads, fixed = {}, {}
+    for key, (corpus, sfx) in CHECK_CELLS.items():
+        for b in ("triple", "slotattn_frozen"):
+            leads[key + (b,)] = contrast(corpus, "held", "slotattn" + sfx,
+                                         b + sfx, "type")[:2]
+        _, _, lo, hi = contrast(corpus, "held", "slotattn_frozen" + sfx,
+                                "triple" + sfx, "type")
+        fixed[key] = (lo, hi)
+    assert not holm_both(leads), (
+        f"Manuscript claims 'the decoder keeps its leads over the classifier and "
+        f"the variant on Unseen_t on both corpora' (sec:mechanism) but the leads "
+        f"{holm_both(leads)} do not survive Holm's correction over the eight")
+    assert all(lo <= 0 for lo, hi in fixed.values()), (
+        f"Manuscript claims 'the variant never leads the classifier' "
+        f"(sec:mechanism) but the intervals are {fixed}")
+    _, _, lo, hi = contrast("second", "held", "slotattn18", "triple18", "crop")
+    assert lo > 0, (
+        f"Manuscript claims 'On Unseen_f, the longer training adds a lead over "
+        f"the classifier on the second corpus' (sec:mechanism) but the interval "
+        f"is [{lo:+.2f}, {hi:+.2f}]")
+    found = {(c, a, b): contrast(c, "held", a, b, "crop")[2:]
+             for c in ("primary_title", "second_title")
+             for a, b in (("slotattn", "triple"), ("slotattn", "slotattn_frozen"),
+                          ("slotattn_frozen", "triple"))}
+    found = {k: v for k, v in found.items() if not v[0] < 0 < v[1]}
+    lead = found.get(("primary_title", "slotattn", "slotattn_frozen"))
+    assert set(found) == {("primary_title", "slotattn", "slotattn_frozen")} and lead[0] > 0, (
+        f"Manuscript claims 'on the split by title only the decoder's lead over "
+        f"the variant on the primary corpus is detected' on Unseen_f "
+        f"(sec:mechanism) but the intervals that exclude 0 are {found}")
+
+
+def _group(nfd):
+    """The group of an unseen block type (app:intervals): its obsolete medial
+    or, if its medial is modern, its obsolete initial."""
+    def obsolete(kind, filler, modern):
+        return [c for c in nfd if unicodedata.name(c).startswith(f"HANGUL {kind} ")
+                and ord(c) != filler and not modern[0] <= ord(c) <= modern[1]]
+    out = (obsolete("JUNGSEONG", FILLER_JUNG, MODERN_JUNG)
+           or obsolete("CHOSEONG", FILLER_CHO, MODERN_CHO))
+    assert len(out) == 1, f"{nfd!r}: no single obsolete medial or initial"
+    return out[0]
+
+
+def group_contrast(corpus, a, b):
+    """The Unseen_t difference of a and b in points with the interval of
+    tab:budget (c): the variance of _frames_contrast plus the delete-one-group
+    jackknife variance over the groups of _group. Returns (diff, lo, hi)."""
+    ca, cb = _cells(corpus, "held", a), _cells(corpus, "held", b)
+    diff, se, _, _ = _frames_contrast(ca, cb, "type")
+    m = ca.merge(cb, on=["seed", "nfd", "title", "n"], suffixes=("_a", "_b"),
+                 validate="one_to_one")
+    m = m.assign(title=m["nfd"].map(_group))
+
+    def type_mean(frame):
+        g = frame.groupby(["seed", "nfd"])[["n", "correct_a", "correct_b"]].sum()
+        d = (g["correct_a"] - g["correct_b"]) / g["n"]
+        return float(d.groupby(level="seed").mean().mean())
+
+    half = 100 * t_crit(len(SEEDS)) * math.sqrt((se / 100) ** 2 + _title_var(m, type_mean))
+    return diff, diff - half, diff + half
+
+
+# sec:mechanism: "An interval that also allows for the choice of obsolete jamo
+# (tab:budget) detects the decoder's lead over the variant on Unseen_t after
+# \epochs and \budgetEpochs epochs and on the split by title on both corpora,
+# whereas it detects the lead over the classifier only after the longer
+# training on the second corpus."
+def test_mechanism_group_interval():
+    cells = {**{(c, "6"): (c, "") for c in CORPORA}, **CHECK_CELLS}
+    variant = {k: group_contrast(c, "slotattn" + sfx, "slotattn_frozen" + sfx)[1:]
+               for k, (c, sfx) in cells.items()}
+    assert all(lo > 0 for lo, _ in variant.values()), (
+        f"Manuscript claims the interval that also allows for the choice of "
+        f"obsolete jamo 'detects the decoder's lead over the variant' in every "
+        f"condition on both corpora (sec:mechanism) but the intervals are {variant}")
+    classifier = {k: group_contrast(c, "slotattn" + sfx, "triple" + sfx)[1:]
+                  for k, (c, sfx) in cells.items()}
+    detected = {k for k, (lo, _) in classifier.items() if lo > 0}
+    assert detected == {("second", "18")}, (
+        f"Manuscript claims that interval 'detects the lead over the classifier "
+        f"only after the longer training on the second corpus' (sec:mechanism) "
+        f"but it detects that lead in {sorted(detected)}: {classifier}")
 
 
 # sec:mechanism: "The initial and final queries attend to regions that barely
@@ -1144,16 +1383,29 @@ def test_mechanism_image_independent_term_unordered():
 
 # sec:mechanism: "The label of the medial explains \attnEtaInitByMedPct% of the
 # variance of the initial query's centroid column, against
-# \attnEtaInitByInitPct% for the label of the initial itself. A right-set medial
-# moves the initial query's centroid \attnShiftInitSeenAbs cells to the left
-# ..., and a final consonant moves the medial query's centroid
-# \attnShiftMedSeenAbs cells up. Both movements keep their direction on held-out
-# combinations."
+# \attnEtaInitByInitPct% for the label of the initial itself, whereas on unseen
+# combinations the two labels explain \attnEtaInitByMedHeldPct% and
+# \attnEtaInitByInitHeldPct%. On seen-type crops, a right-set medial moves the
+# initial query's centroid \attnShiftInitSeenAbs cells to the left ..., and a final consonant moves the medial query's centroid
+# \attnShiftMedSeenAbs cells up. Both movements keep their direction on unseen
+# combinations, the first on the \attnRightBottomHeldPct% whose medial is a
+# modern right-set or bottom-set vowel." The first contrast exists only on those
+# crops (src/analysis/probe_slots.py).
 def test_mechanism_maps_move_with_layout():
+    h = PT["primary"]
+    h = h[(h["set"] == _SET["held"]) & (h["model"] == "slotattn")
+          & (h["seed"] == SEEDS[0])]
+    rb = h["nfd"].map(lambda t: ord(t[1]) in V_RIGHT + V_BOTTOM)
+    _close(100 * h["n"][rb].sum() / h["n"].sum(), 7.9, "\\attnRightBottomHeldPct",
+           "the first on the", "sec:mechanism")
     _close(100 * SEEN_A["eta2_L_col_by_V"]["mean"], 79.9, "\\attnEtaInitByMedPct",
            "The label of the medial explains", "sec:mechanism")
     _close(100 * SEEN_A["eta2_L_col_by_L"]["mean"], 1.7, "\\attnEtaInitByInitPct",
            "for the label of the initial itself", "sec:mechanism")
+    _close(100 * HELD_A["eta2_L_col_by_V"]["mean"], 43.7, "\\attnEtaInitByMedHeldPct",
+           "on unseen combinations the two labels explain", "sec:mechanism")
+    _close(100 * HELD_A["eta2_L_col_by_L"]["mean"], 45.5, "\\attnEtaInitByInitHeldPct",
+           "on unseen combinations the two labels explain", "sec:mechanism")
     for key, printed in (("d1_initial_col", 1.50), ("d2_medial_row", 0.81)):
         got = SEEN_A[key]["mean"]
         assert got < 0 and math.isclose(-got, printed, abs_tol=0.005), (
@@ -1163,9 +1415,48 @@ def test_mechanism_maps_move_with_layout():
             f"{key} = {got:.3f}")
         assert HELD_A[key]["mean"] < 0 and all(
             v < 0 for v in HELD_A[key]["per_seed"]), (
-            f"Manuscript claims 'Both movements keep their direction on held-out "
-            f"combinations' (sec:mechanism) but {key} on held-out crops is "
+            f"Manuscript claims 'Both movements keep their direction on unseen "
+            f"combinations' (sec:mechanism) but {key} on unseen-type crops is "
             f"{HELD_A[key]['per_seed']}")
+
+
+# sec:mechanism: "a blank crop gives that order in only \attnBlankOrdered of
+# \nSeeds seeds, so the order needs the ink of a block"; "Moving each crop's
+# ink one grid cell to the right or down moves the three centroids
+# \attnMoveMin to \attnMoveMax cells the same way. Flipping the crops top to
+# bottom puts the final above the medial, yet the centroid rows keep the
+# initial--medial--final order in \attnFlipOrdered of \nSeeds seeds.
+# Mirroring the crops shrinks the initial query's shift to
+# \attnShiftInitMirror cells instead of reversing it, and flipping shrinks the
+# medial query's to \attnShiftMedFlip cells" (src/analysis/intervene_slots.py).
+INT = json.load(open(os.path.join(RESULT_DIR, "seeds", "slot_interventions.json")))
+
+
+def test_mechanism_interventions():
+    moves = {k: v for k, v in INT.items() if k.startswith("move_")}
+    assert len(moves) == 6 and all(min(v["per_seed"]) > 0 for v in moves.values()), (
+        f"Manuscript claims 'Moving each crop's ink one grid cell to the right or "
+        f"down moves the three centroids' the same way (sec:mechanism) but the "
+        f"moves are {moves}")
+    for got, printed in ((min(v["mean"] for v in moves.values()), 0.47),
+                         (max(v["mean"] for v in moves.values()), 0.91)):
+        assert math.isclose(got, printed, abs_tol=0.005), (
+            f"Manuscript prints the moves as \\attnMoveMin to \\attnMoveMax "
+            f"cells (sec:mechanism) but the data give {got:.3f}")
+    for alt, printed in (("flipped", 5), ("blank", 1)):
+        assert INT["n_seeds_ordered"][alt] == printed, (
+            f"Manuscript claims the {alt} crops keep the initial--medial--final "
+            f"order in {printed} of {len(SEEDS)} seeds (sec:mechanism) but they "
+            f"keep it in {INT['n_seeds_ordered'][alt]}")
+    for key, alt, printed in (("d1_initial_col", "mirrored", -0.10),
+                              ("d2_medial_row", "flipped", -0.33)):
+        got = INT[f"{key}_{alt}"]
+        assert (math.isclose(got["mean"], printed, abs_tol=0.005)
+                and all(SEEN_A[key]["mean"] < v < 0 for v in got["per_seed"])), (
+            f"Manuscript claims 'Mirroring the crops shrinks the initial query's "
+            f"shift' and that flipping 'shrinks the medial query's', each "
+            f"'instead of reversing it' (sec:mechanism), to {printed} cells, but "
+            f"{key} on the {alt} crops is {got['per_seed']}")
 
 
 # fig:attention and tab:attention: the fixed-attention variant's maps are the
@@ -1199,7 +1490,7 @@ def test_measures_one_seed_set():
             f"seeds: {uneven}")
 
 
-# sec:ranking: "Every compositional output stage reads some held-out
+# sec:ranking: "Every compositional output stage reads some unseen
 # combinations, which the holistic classifier cannot"; "On seen block types,
 # however, the holistic classifier reads \slotHolisticSeenAbs points more
 # accurately than the slot-attention decoder."
@@ -1207,14 +1498,14 @@ def test_ranking_holistic_floor_and_seen_cost():
     for corpus in CORPORA:
         agg = AGGS[corpus]
         assert hmean(agg, "holistic", "crop") == 0 == hmean(agg, "holistic", "type"), (
-            f"Manuscript claims the holistic classifier 'scores zero on held-out "
+            f"Manuscript claims the holistic classifier 'scores zero on unseen "
             f"combinations by construction' (sec:recognizers) but on the "
             f"{corpus} corpus it reads some")
         low = [m for m in COMPOSITIONAL
                if min(agg["models"]["holdout_unseen_pubs"][m]["crop"]["per_seed"]) <= 0]
         assert not low, (
             f"Manuscript claims 'Every compositional output stage reads some "
-            f"held-out combinations' (sec:ranking) but on the {corpus} corpus "
+            f"unseen combinations' (sec:ranking) but on the {corpus} corpus "
             f"{low} read none under some seed")
     d, _, lo, hi = contrast("primary", "seen", "holistic", "slotattn", "crop")
     assert lo > 0, (
@@ -1224,33 +1515,31 @@ def test_ranking_holistic_floor_and_seen_cost():
         f"interval is [{lo:+.2f}, {hi:+.2f}]")
     _close(d, 0.7, "\\slotHolisticSeenAbs", "points more accurately than the "
            "slot-attention decoder", "sec:ranking")
-    # sec:practice: "should prefer an output stage whose attention changes with
-    # the block to a holistic classifier, at a small cost on seen block types",
-    # small being under one point
-    assert hi < 1, (
-        f"Manuscript claims 'at a small cost on seen block types' relative to a "
-        f"holistic classifier (sec:practice) but the "
-        f"interval reaches {hi:+.2f}")
+    # sec:practice: "should prefer the slot-attention decoder to a holistic
+    # classifier, at a cost of \slotHolisticSeenAbs points on seen block types",
+    # the same detected difference
 
 
-# sec:ranking: "The slot-attention decoder has the highest mean Held_t of the six
-# output stages on both corpora, \slotHeldType% on the primary corpus and
-# \repSlotHeldType% on the second. On both corpora, it leads the
-# grapheme-decomposition classifier and the featural-tying decoder on Held_t.
+# sec:ranking, heading: "No output stage has a detectably higher Unseen_t than
+# the decoder"; text: "The slot-attention decoder reaches \slotHeldType% Unseen_t
+# on the primary corpus and \repSlotHeldType% on the second. On both corpora, it
+# leads the
+# grapheme-decomposition classifier and the featural-tying decoder on Unseen_t.
 # It also leads the contrastive matcher on the primary corpus and the sequence
 # decoder on the second, whereas its difference from the sequence decoder on the
 # primary corpus and from the matcher on the second is not detected." Each of the two
 # sentences ranges over four contrasts, so Holm's correction runs over each set.
 def test_ranking_decoder_held_type():
     for corpus, agg, printed in (("primary", AGG, 59.1), ("second", AGG5, 40.2)):
-        top = max(PANEL_KEYS, key=lambda m: hmean(agg, m, "type"))
-        assert top == "slotattn", (
-            f"Manuscript claims 'The slot-attention decoder has the highest mean "
-            f"Held_t of the six output stages on both corpora' (sec:ranking) but "
-            f"on the {corpus} corpus {top} is higher")
+        above = [m for m in panel_without("slotattn")
+                 if contrast(corpus, "held", "slotattn", m, "type")[3] < 0]
+        assert not above, (
+            f"Manuscript claims 'No output stage has a detectably higher' Unseen_t "
+            f"'than the decoder' (sec:ranking) but on the {corpus} "
+            f"corpus {above} is detectably higher")
         _close(100 * hmean(agg, "slotattn", "type"), printed,
-               f"the decoder's {corpus} Held_t",
-               "The slot-attention decoder has the highest mean", "sec:ranking")
+               f"the decoder's {corpus} Unseen_t",
+               "The slot-attention decoder reaches", "sec:ranking")
     first = {(c, m): contrast(c, "held", "slotattn", m, "type")[:2]
              for c in CORPORA for m in ("triple", "featural")}
     assert not holm_both(first), (
@@ -1271,15 +1560,12 @@ def test_ranking_decoder_held_type():
     _close(d, 15.9, "\\slotFeaturalGainType", "trails it by", "sec:ranking")
 
 
-# sec:ranking: "On the primary corpus, neither leads on Held_f, where the
-# matcher reaches \matcherHeld% and the decoder \slotHeld%. On the second
-# corpus, the matcher leads the decoder on Held_f by \repMatcherSlotGainCrop
-# points." The third contribution states it as "When every held-out image
-# counts once, the contrastive matcher leads the decoder on the second corpus
-# after six epochs, but not on the primary corpus or after the longer
-# training", the Conclusion as "the contrastive matcher leads it on the second
-# corpus after six epochs when every held-out crop counts once". The longer
-# training is asserted in test_ranking_longer_training.
+# sec:ranking: "On the primary corpus, the decoder's lead over the contrastive
+# matcher on Unseen_t is not detected on Unseen_f, where the matcher reaches
+# \matcherHeld% and the decoder \slotHeld%. On the second corpus,
+# the matcher's Unseen_f is \repMatcherSlotGainCrop points above the decoder's, a
+# difference that is not detected either." The Unseen_t lead is asserted in
+# test_ranking_decoder_held_type.
 def test_ranking_matcher_crop_weighted():
     _close(100 * hmean(AGG, "ccrclip", "crop"), 48.8, "\\matcherHeld",
            "the matcher reaches", "sec:ranking")
@@ -1287,32 +1573,31 @@ def test_ranking_matcher_crop_weighted():
            "the matcher reaches", "sec:ranking")
     _, _, lo, hi = contrast("primary", "held", "slotattn", "ccrclip", "crop")
     assert lo < 0 < hi, (
-        f"Manuscript claims 'On the primary corpus, neither leads on Held_f' "
-        f"(sec:ranking) but the decoder-matcher interval is "
-        f"[{lo:+.2f}, {hi:+.2f}]")
+        f"Manuscript claims the decoder's lead over the contrastive matcher on "
+        f"Unseen_t 'is not detected on Unseen_f' (sec:ranking) but the "
+        f"interval is [{lo:+.2f}, {hi:+.2f}]")
     d, _, lo, hi = contrast("second", "held", "slotattn", "ccrclip", "crop")
-    assert hi < 0, (
-        f"Manuscript claims 'the matcher leads the decoder on Held_f by "
-        f"\\repMatcherSlotGainCrop points' on the second corpus (sec:ranking) "
-        f"but the interval is [{lo:+.2f}, {hi:+.2f}]")
-    _close(-d, 16.7, "\\repMatcherSlotGainCrop", "the matcher leads the decoder",
-           "sec:ranking")
+    assert lo < 0 < hi, (
+        f"Manuscript claims the matcher's second-corpus Unseen_f difference is "
+        f"'a difference that is not detected either' (sec:ranking) but the "
+        f"interval is [{lo:+.2f}, {hi:+.2f}]")
+    _close(-d, 16.7, "\\repMatcherSlotGainCrop",
+           "points above the decoder's", "sec:ranking")
 
 
-# Abstract: "The decoder has the highest type-averaged accuracy of the six stages on both
-# corpora, although on each corpus its 95% interval against one other stage
-# includes zero."
-# The Conclusion: "although its difference from one other stage on each corpus
-# is not detected and a contrastive matcher leads it on the second corpus when
-# every held-out image counts once." The third contribution: "although on each
-# corpus its difference from one other output stage is not detected."
+# Abstract: "On each corpus, the decoder's type-averaged difference from one other
+# stage is not detected." The Conclusion: "although the decoder's type-averaged
+# difference from one stage on each corpus is not detected". The third
+# contribution: "After six epochs, the decoder's type-averaged difference from
+# one other output stage on each corpus is not detected." No stage's being
+# detectably higher on Unseen_t is asserted in test_ranking_decoder_held_type.
 def test_ranking_one_lead_undetected_per_corpus():
     for corpus in CORPORA:
         missed = [m for m in PANEL_KEYS if m != "slotattn"
                   and contrast(corpus, "held", "slotattn", m, "type")[2] <= 0]
         assert len(missed) == 1, (
-            f"Manuscript claims 'its difference from one other stage on each "
-            f"corpus is not detected' (sec:conclusion) but on the {corpus} "
+            f"Manuscript claims 'the decoder's type-averaged difference from one "
+            f"stage on each corpus is not detected' (sec:conclusion) but on the {corpus} "
             f"corpus the difference is not detected from {missed}")
 
 
@@ -1331,11 +1616,11 @@ def test_ranking_matcher_bands():
     for m, printed in (("ccrclip", 48.8), ("slotattn", 46.7)):
         x, n = _acc("primary", "held", m, "500-inf")
         _close(100 * float((x @ (n / n.sum())).mean()), printed,
-               f"the {m} most-frequent-band Held_f",
+               f"the {m} most-frequent-band Unseen_f",
                "whereas in the most frequent band it reaches", "sec:ranking")
 
 
-# sec:ranking: "The matcher, however, reads seen block types least accurately of
+# sec:ranking: "The matcher also reads seen block types least accurately of
 # the six, \slotMatcherSeen points below the decoder on the primary corpus and
 # \repSlotMatcherSeen points below on the second."
 def test_ranking_matcher_seen():
@@ -1343,7 +1628,7 @@ def test_ranking_matcher_seen():
         agg = AGGS[corpus]
         lowest = min(PANEL_KEYS, key=lambda m: smean(agg, m, "crop"))
         assert lowest == "ccrclip", (
-            f"Manuscript claims 'The matcher, however, reads seen block types least "
+            f"Manuscript claims 'The matcher also reads seen block types least "
             f"accurately of the six' (sec:ranking) but on the {corpus} corpus "
             f"{lowest} is lowest")
         tests = {m: contrast(corpus, "seen", m, "ccrclip", "crop")[:2]
@@ -1357,42 +1642,40 @@ def test_ranking_matcher_seen():
                "points below the decoder on the primary corpus", "sec:ranking")
 
 
-# sec:ranking: "The sequence decoder trails the slot-attention decoder on the
-# most frequent band of held-out combinations, and more of the sequence
-# decoder's errors than of the slot-attention decoder's errors return a block
-# type that training contains. On the primary corpus, the sequence
-# decoder's Held_t is \slotIdsGapType points below the slot-attention decoder's
-# Held_t, a difference that is not detected, whereas the sequence decoder's Held_f
-# is \slotIdsGap points lower. The sequence decoder falls \seqBandFreqGap points
-# short on the most frequent band, whereas on each rarer band the paired difference between the
-# two decoders is at most \seqBandRareGap points"
+# sec:ranking: "On the primary corpus, the sequence
+# decoder's Unseen_t is \slotIdsGapType points below the slot-attention decoder's
+# Unseen_t, a difference that is not detected, whereas the sequence decoder's Unseen_f
+# is \slotIdsGap points lower. The Unseen_f difference lies in the most frequent
+# band, where the sequence decoder falls \seqBandFreqGap points short, whereas on
+# each rarer band no difference between the two decoders is detected"
 def test_ranking_sequence_decoder():
     d, *_ = contrast("primary", "held", "slotattn", "ids", "type")
     _, _, _lo, _hi = contrast("primary", "held", "slotattn", "ids", "type")
     assert _lo < 0 < _hi, (
-        f"Manuscript claims the sequence decoder's Held_t gap is 'a difference "
+        f"Manuscript claims the sequence decoder's Unseen_t gap is 'a difference "
         f"that is not detected' (sec:ranking) but the interval is "
         f"[{_lo:+.2f}, {_hi:+.2f}]")
-    _close(d, 3.0, "\\slotIdsGapType", "points below the slot-attention decoder's Held_t",
+    _close(d, 3.0, "\\slotIdsGapType", "points below the slot-attention decoder's Unseen_t",
            "sec:ranking")
     d, _, lo, _ = contrast("primary", "held", "slotattn", "ids", "crop")
-    assert lo > 0, f"sequence decoder's Held_f shortfall not established ({lo})"
-    _close(d, 17.8, "\\slotIdsGap", "reaches a Held_f", "sec:ranking")
+    assert lo > 0, f"sequence decoder's Unseen_f shortfall not established ({lo})"
+    _close(d, 17.8, "\\slotIdsGap", "reaches an Unseen_f", "sec:ranking")
     d, _, lo, _ = contrast("primary", "held", "slotattn", "ids", "crop", "500-inf")
     assert lo > 0, (
-        f"Manuscript claims 'The sequence decoder trails the slot-attention "
-        f"decoder on the most frequent band' (sec:ranking) but "
+        f"Manuscript claims 'The Unseen_f difference lies in the most frequent "
+        f"band' (sec:ranking) but "
         f"the interval's lower end is {lo:+.2f}")
     _close(d, 18.7, "\\seqBandFreqGap", "on the most frequent band",
            "sec:ranking")
-    rare = max(abs(contrast("primary", "held", "slotattn", "ids", "crop", b)[0])
-               for b in ("20-99", "100-499"))
-    _close(rare, 0.3, "\\seqBandRareGap",
-           "on each rarer band the paired difference between the two decoders is at most",
-           "sec:ranking")
+    for b in ("20-99", "100-499"):
+        _, _, lo, hi = contrast("primary", "held", "slotattn", "ids", "crop", b)
+        assert lo < 0 < hi, (
+            f"Manuscript claims 'on each rarer band no difference between the two "
+            f"decoders is detected' (sec:ranking) but on band {b} the interval is "
+            f"[{lo:+.2f}, {hi:+.2f}]")
 
 
-# sec:ranking: "Of the sequence decoder's wrong predictions on held-out crops,
+# sec:ranking: "Of the sequence decoder's wrong predictions on unseen-type crops,
 # \snapIds% name a block type that training contains, against \snapSlot% for the
 # slot-attention decoder."
 def test_ranking_snap_to_training():
@@ -1402,20 +1685,18 @@ def test_ranking_snap_to_training():
                "name a block type that training contains", "sec:ranking")
     _, lo, hi = ratio_contrast("ids", "slotattn")
     assert lo > 0, (
-        f"Manuscript claims 'a larger share of the sequence decoder's errors "
-        f"than of the slot-attention decoder's errors returns a block type that "
-        f"training contains' (sec:ranking) but the interval is "
+        f"Manuscript sets the sequence decoder's share of wrong predictions that "
+        f"'name a block type that training contains' above the slot-attention "
+        f"decoder's (sec:ranking) but the interval of the difference is "
         f"[{lo:+.2f}, {hi:+.2f}]")
 
 
-# sec:ranking: "Longer training leaves the decoder's leads over the
-# grapheme-decomposition classifier and the featural-tying decoder in place but
-# removes the matcher's lead on Held_f on the second corpus. Retrained for
-# \budgetEpochs epochs, the decoder leads each of the two on Held_t on both
-# corpora, by \matchedLeadMin to \matchedLeadMax points.
-# With the longer training, the matcher's seen accuracy on the second corpus falls
-# from \repMatcherSeen% to \repMatcherSeenLong%." The third contribution: "It
-# keeps the highest such accuracy after three times longer training."
+# sec:ranking: "Retrained for \budgetEpochs epochs, the decoder still leads the
+# grapheme-decomposition classifier and the featural-tying decoder on
+# Unseen_t on both corpora, by \matchedLeadMin to \matchedLeadMax points." The
+# third contribution: "No other output stage is detectably more accurate on either
+# corpus when every unseen type counts once, before or after three times longer
+# training."
 def test_ranking_longer_training():
     assert all(json.load(open(os.path.join(root, "seeds", str(s),
                f"recognizer_metrics_{m}.json")))["epochs"] == 18
@@ -1427,70 +1708,84 @@ def test_ranking_longer_training():
              for c in CORPORA for m in ("triple", "featural")}
     assert not holm_both({k: v[:2] for k, v in tests.items()}), (
         f"Manuscript claims 'Retrained for \\budgetEpochs epochs, the decoder "
-        f"leads each of the two on Held_t on both corpora' (sec:ranking) but "
+        f"still leads the grapheme-decomposition classifier and the "
+        f"featural-tying decoder on Unseen_t on both corpora' (sec:ranking) but "
         f"Holm's "
         f"correction leaves "
         f"{holm_both({k: v[:2] for k, v in tests.items()})}")
     leads = [v[0] for v in tests.values()]
     _close(min(leads), 4.0, "\\matchedLeadMin", "by", "sec:ranking")
     _close(max(leads), 10.3, "\\matchedLeadMax", "by", "sec:ranking")
-    for agg in (AGG, AGG5):
-        top = max(probe_arms(PANEL_KEYS),
-                  key=lambda m: agg["models"]["holdout_unseen_pubs"][m]["type"]["mean"])
-        assert top == "slotattn18", (
-            f"Manuscript claims 'It keeps the highest such accuracy after three "
-            f"times longer training' (sec:intro) but {top} has the "
-            f"highest mean Held_t after the longer training")
-    _, _, lo, hi = contrast("second", "held", "ccrclip18", "slotattn18", "crop")
-    assert math.isclose(lo, -9.8, abs_tol=0.05 + 1e-9) and math.isclose(
-        hi, 24.8, abs_tol=0.05 + 1e-9), (
-        f"Manuscript prints 'the 95% interval of the matcher's difference from "
-        f"the decoder now runs from' \\repMatcherLongLo to \\repMatcherLongHi "
-        f"= [-9.8, +24.8] (sec:ranking) but the data give [{lo:+.2f}, {hi:+.2f}]")
-    assert lo < 0 < hi, (
-        f"Manuscript claims longer training 'removes the matcher's lead on "
-        f"Held_f on the second corpus' (sec:ranking) but the "
-        f"interval is [{lo:+.2f}, {hi:+.2f}]")
-    d, _, lo, hi = contrast("second", "seen", "ccrclip18", "ccrclip", "crop")
-    assert hi < 0, (
-        f"Manuscript claims the matcher's 'seen accuracy on the second corpus falls' "
-        f"with the longer training (sec:ranking) but the interval is "
-        f"[{lo:+.2f}, {hi:+.2f}]")
-    _close(100 * smean(AGG5, "ccrclip", "crop"), 78.8, "\\repMatcherSeen",
-           "falls from", "sec:ranking")
-    _close(100 * smean(AGG5, "ccrclip18", "crop"), 72.5, "\\repMatcherSeenLong",
-           "falls from", "sec:ranking")
-
-
-# sec:practice: "Where frequent unseen combinations matter more than rare ones,
-# the contrastive matcher is worth testing too, because it led the decoder on
-# Held_f on the second corpus after \epochs epochs, although longer training
-# leaves that difference undetected and the matcher reads seen block types less
-# accurately." The longer-training clause is asserted in
-# test_ranking_longer_training.
-def test_practice_matcher_held_out_crops():
-    _, _, lo, hi = contrast("second", "held", "ccrclip", "slotattn", "crop")
-    assert lo > 0, (
-        f"Manuscript claims the matcher 'led the decoder on Held_f on the second "
-        f"corpus' (sec:practice) but the interval is "
-        f"[{lo:+.2f}, {hi:+.2f}]")
     for corpus in CORPORA:
-        cost_m = smean(AGGS[corpus], "holistic", "crop") - smean(AGGS[corpus], "ccrclip", "crop")
-        cost_s = smean(AGGS[corpus], "holistic", "crop") - smean(AGGS[corpus], "slotattn", "crop")
-        assert cost_m > cost_s, (
-            f"Manuscript claims the matcher 'reads seen block types less "
-            f"accurately' (sec:practice) but on the {corpus} "
-            f"corpus its seen cost {cost_m:.4f} is not above the decoder's {cost_s:.4f}")
+        above = [m for m in probe_arms(panel_without("slotattn"))
+                 if contrast(corpus, "held", "slotattn18", m, "type")[3] < 0]
+        assert not above, (
+            f"Manuscript claims 'No other output stage is detectably more "
+            f"accurate on either corpus when every unseen type counts once, "
+            f"before or after three times longer training' (sec:intro) but "
+            f"after the longer training on the {corpus} corpus {above} is "
+            f"detectably more accurate")
+
+
+# sec:ranking: "On seen types of the second corpus, no output stage reads more
+# than \repYesSeenMax% of the crops labeled with an initial yesieung, whereas each
+# reads at least \repOtherSeenMin% of the other crops. On that corpus, the same differences
+# between recognizers are detected without the \repYesTypes unseen combinations
+# that have this initial (tab:budget)."
+def _yesieung_initial(nfd):
+    return unicodedata.name(nfd[0]) == "HANGUL CHOSEONG YESIEUNG"
+
+
+for _c in ("second", "second_title"):
+    PT[_c + "_other"] = PT[_c][~PT[_c]["nfd"].map(_yesieung_initial)]
+
+
+def test_ranking_yesieung_initial():
+    held = [t for t in BAND_OF["second"] if _yesieung_initial(t)]
+    assert len(held) == 32, (
+        f"Manuscript claims 'the 32 unseen combinations that have this initial' "
+        f"(sec:ranking) but the second corpus's list holds {len(held)}")
+
+    def level(m, s, yesieung):
+        d = _cells("second", s, m)
+        k = (d[d["nfd"].map(_yesieung_initial) == yesieung]
+             .groupby("seed")[["n", "correct"]].sum())
+        return 100 * float((k["correct"] / k["n"]).mean())
+
+    _close(max(level(m, "seen", True) for m in PANEL_KEYS), 30.6, "\\repYesSeenMax",
+           "no output stage reads more than", "sec:ranking")
+    _close(min(level(m, "seen", False) for m in PANEL_KEYS), 79.1,
+           "\\repOtherSeenMin", "whereas each reads at least", "sec:ranking")
+
+    def sign(lo, hi):
+        return (lo > 0) - (hi < 0)
+
+    ablation = [(c, a + sfx, b + sfx) for c, sfx in (
+                    ("second", ""), ("second", "18"), ("second_title", ""))
+                for a, b in (("slotattn", "slotattn_frozen"),
+                             ("slotattn_frozen", "triple"), ("slotattn", "triple"))]
+    stages = [("second", "slotattn" + sfx, m + sfx) for sfx in ("", "18")
+              for m in panel_without("slotattn", "triple")]
+    changed = [(c, a, b, w) for c, a, b in ablation + stages for w in ("type", "crop")
+               if sign(*contrast(c, "held", a, b, w)[2:])
+               != sign(*contrast(c + "_other", "held", a, b, w)[2:])]
+    changed += [(c, a, b, "group interval") for c, a, b in ablation
+                if sign(*group_contrast(c, a, b)[1:])
+                != sign(*group_contrast(c + "_other", a, b)[1:])]
+    assert not changed, (
+        f"Manuscript claims 'On that corpus, the same differences between "
+        f"recognizers are detected without the 32 unseen combinations that have "
+        f"this initial' (sec:ranking) but leaving them out changes {changed}")
 
 
 # sec:transfer: "Trained on printed crops, the decoder reaches \printedSeen% on
-# manuscript seen types and \printedHeld% on held-out combinations, against
+# manuscript seen types and \printedHeld% on unseen combinations, against
 # \slotSeen% and \slotHeld% after manuscript training, although the same printed
 # training reads printed pages of test publications at \printedVal%."
 def test_transfer_printed():
     for key, printed, quote in (
             (("test_seen", "overall", "exact"), 43.2, "the decoder reaches"),
-            (("holdout_unseen_pubs", "overall", "exact"), 20.7, "on held-out combinations"),
+            (("holdout_unseen_pubs", "overall", "exact"), 20.7, "on unseen combinations"),
             (("printed_val", "overall", "exact"), 97.6,
              "reads printed pages of test publications")):
         _close(100 * mean(per_seed(PR, *key)), printed, f"printed {key[0]}",
@@ -1501,10 +1796,10 @@ def test_transfer_printed():
 
 # sec:transfer: "Trained on the all-composing synthetic set, the decoder fits a
 # sample of its own renders at \synthMultiDomain% but reaches \synthMultiSeen%
-# on manuscript seen types and \synthMultiHeld% on held-out combinations.
+# on manuscript seen types and \synthMultiHeld% on unseen combinations.
 # Trained on the one-family set, the decoder reaches \synthSeen% on seen types and
-# \synthHeld% on held-out combinations, so the wider font inventory raises
-# transfer to seen types"
+# \synthHeld% on unseen combinations, and no difference from the all-composing
+# set is detected on either"
 def test_transfer_synthetic():
     for arm, key, printed in (("multi", ("synth_domain_sample", "exact"), 99.0),
                               ("multi", ("test_seen", "overall", "exact"), 9.2),
@@ -1513,31 +1808,37 @@ def test_transfer_synthetic():
                               ("single", ("holdout_unseen_pubs", "overall", "exact"), 0.5)):
         _close(100 * sy_mean(arm, *key), printed, f"the {arm} synthetic {key[0]}",
                "Trained on the all-composing synthetic set", "sec:transfer")
-    multi = sy_vals("multi", "test_seen", "overall", "exact")
-    single = sy_vals("single", "test_seen", "overall", "exact")
-    _, lo, hi = bounded_contrast([a - b for a, b in zip(multi, single)],
-                                 seen_type_bound(multi, single))
-    assert lo > 0, (
-        f"Manuscript claims 'the wider font inventory raises transfer to seen "
-        f"types' (sec:transfer) but the interval is [{lo:+.2f}, {hi:+.2f}]")
+    for s in ("seen", "held"):
+        _, _, lo, hi = _frames_contrast(transfer_cells("synth_multi_train", s),
+                                        transfer_cells("synth_train", s), "crop")
+        assert lo < 0 < hi, (
+            f"Manuscript claims of the two synthetic sets that 'no difference "
+            f"from the all-composing set is detected on either' (sec:transfer) "
+            f"but on the {s} set the interval is [{lo:+.2f}, {hi:+.2f}]")
 
 
-# sec:practice: "The decoder trained on the all-composing synthetic set fits its
-# own renders far better than it transfers to manuscripts". The render sample
+# sec:transfer: "Trained on the all-composing synthetic set, the decoder fits a
+# sample of its own renders at \synthMultiDomain% but reaches \synthMultiSeen% on
+# seen types". The render sample
 # and the seen-type test crops are two evaluation sets, so each adds its own
 # across-type variance. No file records the sample's per-type counts, so its
-# largest type share is bounded by one.
-def test_practice_renders_against_manuscripts():
+# largest type share is bounded by one. The renders have no titles, so the title
+# term is that of the run's seen-type accuracy.
+def test_transfer_renders_against_manuscripts():
     dom = sy_vals("multi", "synth_domain_sample", "exact")
     seen = sy_vals("multi", "test_seen", "overall", "exact")
     _, n = _acc("primary", "seen", "slotattn")
+    cells = transfer_cells("synth_multi_train", "seen")
+    title_var = _title_var(cells, lambda f: float(
+        (f.groupby("seed")["correct"].sum() / f.groupby("seed")["n"].sum()).mean()))
     _, lo, hi = bounded_contrast(
         [a - b for a, b in zip(dom, seen)],
-        set_type_bound(dom, 1.0) + set_type_bound(seen, n.max() / n.sum()))
+        set_type_bound(dom, 1.0) + set_type_bound(seen, n.max() / n.sum())
+        + title_var)
     assert lo > 0, (
-        f"Manuscript claims 'The decoder trained on the all-composing synthetic "
-        f"set fits its own renders far better than it transfers to manuscripts' "
-        f"(sec:practice) but the interval is [{lo:+.2f}, {hi:+.2f}]")
+        f"Manuscript claims the decoder 'fits a sample of its own renders at' a "
+        f"higher rate 'but reaches' a lower one 'on seen types' (sec:transfer) "
+        f"but the interval is [{lo:+.2f}, {hi:+.2f}]")
 
 
 # The fourth contribution and sec:transfer order the three
@@ -1551,19 +1852,60 @@ def test_transfer_ordering():
     pr = per_seed(PR, "test_seen", "overall", "exact")
     sy = sy_vals("multi", "test_seen", "overall", "exact")
     assert ms_seen - max(pr) > 0.5 and min(pr) - max(sy) > 0.3, (
-        f"Manuscript claims 'Printed and synthetic training fall far short of "
-        f"manuscript training' (sec:transfer) but the seen rates are "
+        f"Manuscript claims 'Printed pages and font renders fall far short of "
+        f"manuscripts as training data' (sec:transfer) but the seen rates are "
         f"{ms_seen:.3f}, {pr}, {sy}")
-    for upper, lower, step in ((ms, pr, "manuscript over printed"),
-                               (pr, sy, "printed over synthetic"),
-                               (ms, sy_vals("single", "test_seen", "overall", "exact"),
+    ms_c = _cells("primary", "seen", "slotattn")
+    for upper, lower, step in ((ms_c, transfer_cells("printed", "seen"),
+                                "manuscript over printed"),
+                               (transfer_cells("printed", "seen"),
+                                transfer_cells("synth_multi_train", "seen"),
+                                "printed over synthetic"),
+                               (ms_c, transfer_cells("synth_train", "seen"),
                                 "manuscript over the one-family set")):
-        _, lo, hi = bounded_contrast([a - b for a, b in zip(upper, lower)],
-                                     seen_type_bound(upper, lower))
+        _, _, lo, hi = _frames_contrast(upper, lower, "crop")
         assert lo > 0, (
-            f"Manuscript claims 'Printed and synthetic training fall far short "
-            f"of manuscript training' (sec:transfer) but the interval of "
+            f"Manuscript claims 'Printed pages and font renders fall far short "
+            f"of manuscripts as training data' (sec:transfer) but the interval of "
             f"{step} is [{lo:+.2f}, {hi:+.2f}]")
+
+
+# sec:transfer: "On the seen-type test crops of the second corpus, printed
+# training reaches \repPrintedSeen% and synthetic training at most
+# \repSynthMultiSeen%, against \repCrossSlotSeen% after training on the primary
+# corpus's manuscripts and \repSlotSeen% after training on the second
+# corpus's." The fourth contribution: "On the second corpus, both sources stay
+# below half of manuscript training's accuracy." The Conclusion: "Training on
+# printed pages or on renders of outline fonts leaves the decoder at a fraction
+# of manuscript training's accuracy on both corpora". Each source's shortfall
+# from either manuscript-trained decoder is a paired comparison on the same
+# crops, whose interval also allows for the sampling of the block types and the
+# titles.
+def test_transfer_second_corpus():
+    def rate(f):
+        g = f.groupby("seed")[["correct", "n"]].sum()
+        return 100 * float((g["correct"] / g["n"]).mean())
+    manuscript = {"the primary corpus's": transfer_cells("manuscript", "seen", "second"),
+                  "the second corpus's": _cells("second", "seen", "slotattn")}
+    sources = {stem: transfer_cells(stem, "seen", "second")
+               for stem in ("printed", "synth_train", "synth_multi_train")}
+    for frame, printed, what in (
+            (sources["printed"], 39.2, "\\repPrintedSeen"),
+            (sources["synth_multi_train"], 2.2, "\\repSynthMultiSeen"),
+            (manuscript["the primary corpus's"], 84.9, "\\repCrossSlotSeen"),
+            (manuscript["the second corpus's"], 93.1, "\\repSlotSeen")):
+        _close(rate(frame), printed, what, "printed training reaches", "sec:transfer")
+    assert rate(sources["synth_multi_train"]) >= rate(sources["synth_train"]), (
+        f"Manuscript claims 'synthetic training at most \\repSynthMultiSeen%' "
+        f"(sec:transfer) but the one-family set reaches more")
+    for whose, upper in manuscript.items():
+        for stem, lower in sources.items():
+            _, _, lo, hi = _frames_contrast(upper, lower, "crop")
+            assert lo > 0 and rate(lower) < rate(upper) / 2, (
+                f"Manuscript claims 'On the second corpus, both sources stay below "
+                f"half of manuscript training's accuracy' (sec:intro) but {stem} "
+                f"reaches {rate(lower):.1f}% against {rate(upper):.1f}% after "
+                f"training on {whose} manuscripts, difference [{lo:+.2f}, {hi:+.2f}]")
 
 
 # ---------------------------------------------------------------------------

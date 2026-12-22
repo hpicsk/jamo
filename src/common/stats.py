@@ -2,7 +2,8 @@
 
 Every comparison the paper publishes is a paired 95% interval over
 config.SEEDS whose variance also allows for the sampling of the evaluation
-block types (interval_both below), so every site that forms one needs the same
+block types and for the titles of the evaluation crops (paired_interval below),
+so every site that forms one needs the same
 two-sided t_.975 at df = n - 1. aggregate_seeds.py held the table while four
 other sites hardcoded its df = 4 entry, which is correct only while the seed
 count is 5: adding or dropping a seed would have moved the aggregate and left
@@ -28,37 +29,88 @@ def t_crit(n):
     return T_CRIT[n - 1]
 
 
-def interval_both(acc_a, acc_b, weights):
-    """Paired 95% interval for acc(a) - acc(b) that allows for both the training
-    seed and the sampling of the evaluation block types.
+def title_jackknife(estimate, titles):
+    """Delete-one-title jackknife variance of a statistic over the titles of an
+    evaluation set. estimate(keep) returns the statistic computed on the
+    evaluation cells for which the boolean mask keep is true; titles labels
+    each cell with its title. A set that holds one title contributes no term."""
+    import numpy as np
+    titles = np.asarray(titles)
+    names = np.unique(titles)
+    if len(names) < 2:
+        return 0.0
+    th = np.array([estimate(titles != j) for j in names], dtype=float)
+    return (len(names) - 1) / len(names) * float(((th - th.mean()) ** 2).sum())
 
-    acc_a, acc_b: (seeds, types) arrays of per-type accuracy, rows paired by
-    seed and columns by block type. weights: (types,) summing to one, 1/C for a
-    type-averaged measure and n_c/N for a crop-weighted one, so that each seed's
-    mean difference is the measure's own difference for that seed.
 
-    The variance of the mean difference is the variance across seeds of the
-    per-seed differences, divided by the seed count, plus the variance across
-    block types of the seed-averaged per-type differences, weighted as the
-    measure weights them. The seed-by-type interaction enters both terms, so
-    the sum errs wide, and t keeps the seed-count degrees of freedom, so the
-    interval always contains the seed-only interval. Returns (diff, se, lo, hi).
+def paired_interval(correct_a, correct_b, n, types, titles, weighting):
+    """Paired 95% interval for the difference between recognizers a and b in
+    one accuracy measure, allowing for the training seed, the sampling of the
+    evaluation block types and the titles from which the evaluation crops come.
+
+    The evaluation set is cut into cells, one for each block type and title.
+    correct_a, correct_b: (seeds, cells) counts of exactly read crops, rows
+    paired by seed. n: (cells,) crops per cell. types, titles: (cells,) labels.
+    weighting: "type" weights every block type equally (1/C), "crop" weights a
+    type by its share of the crops, so that each seed's mean difference is the
+    measure's own difference for that seed.
+
+    The variance of the mean difference is the sum of three terms: the variance
+    across seeds of the per-seed differences over the seed count; the variance
+    across block types of the seed-averaged per-type differences, weighted as
+    the measure weights them; and the delete-one-title jackknife variance of the
+    mean difference, which allows for the crops of one title being read alike.
+    The terms overlap, so the sum errs wide, and t keeps the seed-count degrees
+    of freedom, so the interval always contains the seed-only interval.
+    Returns (diff, se, lo, hi).
     """
     import numpy as np
-    a = np.asarray(acc_a, dtype=float)
-    b = np.asarray(acc_b, dtype=float)
-    w = np.asarray(weights, dtype=float)
-    assert a.shape == b.shape and a.shape[1] == len(w), (
-        f"per-type arrays {a.shape} and {b.shape} do not pair with "
-        f"{len(w)} weights")
-    assert abs(w.sum() - 1) < 1e-9, f"weights sum to {w.sum()}, not one"
-    d = a - b
+    ca = np.asarray(correct_a, dtype=float)
+    cb = np.asarray(correct_b, dtype=float)
+    n = np.asarray(n, dtype=float)
+    types = np.asarray(types)
+    assert ca.shape == cb.shape and ca.shape[1] == len(n) == len(types) == len(titles), (
+        f"count arrays {ca.shape} and {cb.shape} do not pair with {len(n)} cells")
+    assert weighting in ("type", "crop"), weighting
+
+    def per_type(keep):
+        """(seeds, types) differences of per-type accuracy on the kept cells,
+        and the measure's weights over those types."""
+        u, inv = np.unique(types[keep], return_inverse=True)
+        nt = np.bincount(inv, weights=n[keep])
+        d = np.stack([np.bincount(inv, weights=r, minlength=len(u))
+                      for r in (ca - cb)[:, keep]]) / nt
+        w = nt / nt.sum() if weighting == "crop" else np.full(len(u), 1 / len(u))
+        return d, w
+
+    d, w = per_type(np.ones(len(n), dtype=bool))
     per_seed = d @ w
     n_seeds, n_types = d.shape
     diff = float(per_seed.mean())
     v_seed = float(per_seed.var(ddof=1)) / n_seeds
-    dbar = d.mean(0)
-    v_type = n_types / (n_types - 1) * float((w ** 2 * (dbar - diff) ** 2).sum())
-    se = (v_seed + v_type) ** 0.5
+    v_type = n_types / (n_types - 1) * float((w ** 2 * (d.mean(0) - diff) ** 2).sum())
+
+    def estimate(keep):
+        dk, wk = per_type(keep)
+        return float((dk @ wk).mean())
+
+    v_title = title_jackknife(estimate, titles)
+    se = (v_seed + v_type + v_title) ** 0.5
     t = t_crit(n_seeds)
     return diff, se, diff - t * se, diff + t * se
+
+
+def group_term(ca, cb, n, types, groups, weighting):
+    """Delete-one-group jackknife variance of the mean difference of two
+    recognizers, the fourth term of app:intervals. Arguments as
+    paired_interval, with groups in place of titles: (cells,) labels of each
+    cell's group (jamo_norm.obsolete_group)."""
+    import numpy as np
+    def estimate(keep):
+        u, inv = np.unique(types[keep], return_inverse=True)
+        nt = np.bincount(inv, weights=n[keep])
+        d = np.stack([np.bincount(inv, weights=r, minlength=len(u))
+                      for r in (ca - cb)[:, keep]]) / nt
+        w = nt / nt.sum() if weighting == "crop" else np.full(len(u), 1 / len(u))
+        return float((d @ w).mean())
+    return title_jackknife(estimate, groups)

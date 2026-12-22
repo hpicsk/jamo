@@ -2,7 +2,7 @@
 
 IJDAR manuscript for the obsolete-jamo compositional-recognition study. The
 paper reports an ablation that fixes the slot-attention decoder's attention
-maps, a comparison of six output stages on held-out obsolete block types,
+maps, a comparison of six output stages on unseen obsolete block types,
 repeated on a second corpus (AI Hub Old Hangul OCR) and with three times longer
 training, and transfer from printed and synthetic training. An appendix lists
 the ported designs, and the Limitations report a page-level character detector.
@@ -111,6 +111,6 @@ instructions ask for outside it.
   `grapheme_hangul` is an accepted ECCV 2022 workshop paper whose workshop
   published no proceedings, so its DOI resolves to the authors' arXiv deposit.
 - The Declarations cite `https://github.com/hpicsk/jamo` for the derived split
-  and held-out lists and for the training and evaluation code. That repository is
+  and unseen-combination lists and for the training and evaluation code. That repository is
   public but empty as of this commit, so both sentences describe an intended
   release, not a current one. Push before the manuscript goes out.

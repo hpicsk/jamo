@@ -44,14 +44,30 @@ slotattn_frozen is the slot-attention decoder with its attention keys taken
 from the positional embeddings alone, so the weights cannot depend on the crop
 (5 more jobs on each corpus). It is the mechanism ablation of the comparison
 with the grapheme-decomposition classifier, run on both corpora.
+slotattn_frozen18 carries that ablation to the 3x budget (5 more jobs on each
+corpus), so the comparison with slotattn18 and triple18 is made at the budget at
+which the other arms were retrained.
 
-Two GPUs run in parallel, jobs sequential per GPU. Idempotent: a run whose
-metrics JSON already exists is skipped, so an interrupted sweep resumes without
-recompute. Failures are recorded and reported at the end, never swallowed.
+Under JAMO_SPLIT=titlefold the matrix is instead the three arms of the
+mechanism comparison (triple, slotattn, slotattn_frozen) in each fold of the
+five-fold split by title of sec:holdout (common.config), 75 jobs on each
+corpus. The arms may be named after the script,
+to run a subset first; every fold, seed and corpus of a named arm runs.
+
+Two GPUs run in parallel, jobs sequential per GPU. JAMO_SWEEP_DEVICES names
+other devices, comma-separated, for a GPU that another project holds. Idempotent:
+a run whose metrics JSON already exists is skipped, so an interrupted sweep
+resumes without recompute. A running job holds a claim file beside its metrics
+JSON, so a second driver started on another device skips it rather than running
+it twice. A file stop_<device> in the log directory makes that device's worker
+take no new job once its current job ends, to hand a shared GPU back. Failures
+are recorded and reported at the end, never swallowed, and a job whose metrics
+JSON is still missing at the end fails the sweep.
 
 Usage, from the repository root:
     python src/train/run_seed_sweep.py            # the full sweep on cuda:0,cuda:1
     python src/train/run_seed_sweep.py --dry-run  # print the job plan and exit
+    JAMO_SPLIT=titlefold python src/train/run_seed_sweep.py [arm ...]  # title folds
 """
 import os
 import sys
@@ -60,10 +76,11 @@ import threading
 import subprocess
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from common.config import SEEDS, PROJECT_ROOT, PANEL_KEYS, panel_without, probe_arms
+from common.config import (SEEDS, PROJECT_ROOT, PANEL_KEYS, panel_without,
+                           probe_arms, SPLIT_UNIT, TITLE_FOLDS, TITLE_FOLD_SUBDIR)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DEVICES = ("cuda:0", "cuda:1")
+DEVICES = tuple(os.environ.get("JAMO_SWEEP_DEVICES", "cuda:0,cuda:1").split(","))
 # The recognizer panel, then the matcher budget probe, then the five decoder
 # probe arms; the primary corpus adds the media-transfer and detector arms,
 # which are run there only, and both corpora run the fixed-attention arm.
@@ -71,9 +88,18 @@ RECOGNIZER_MODELS = (PANEL_KEYS + probe_arms(("ccrclip",))
                      + probe_arms(panel_without("ccrclip")))
 PRIMARY_MODELS = RECOGNIZER_MODELS + (
     "transfersynth_single", "transfersynth_multi", "transferprinted",
-    "detector", "slotattn_frozen")
-REP_MODELS = RECOGNIZER_MODELS + ("slotattn_frozen",)
+    "detector", "slotattn_frozen") + probe_arms(("slotattn_frozen",))
+REP_MODELS = (RECOGNIZER_MODELS + ("slotattn_frozen",)
+              + probe_arms(("slotattn_frozen",)))
+# The arms of the mechanism comparison, the matrix under JAMO_SPLIT=titlefold.
+TITLE_MODELS = ("triple", "slotattn", "slotattn_frozen")
 LOG_DIR = os.path.join(PROJECT_ROOT, "data", "results", "seeds", "sweep_logs")
+LOG_PREFIX = {"publication": "", "titlefold": "titlefold_"}[SPLIT_UNIT]
+ARGS = [a for a in sys.argv[1:] if a != "--dry-run"]
+assert not ARGS or SPLIT_UNIT == "titlefold", (
+    f"arms can be named only under JAMO_SPLIT=titlefold, got {ARGS}")
+assert set(ARGS) <= set(TITLE_MODELS), f"unknown arms {ARGS}, not in {TITLE_MODELS}"
+FOLD_MODELS = tuple(m for m in TITLE_MODELS if m in ARGS) if ARGS else TITLE_MODELS
 
 
 def synth_stem(model):
@@ -81,9 +107,12 @@ def synth_stem(model):
     return "synth_train" if model == "transfersynth_single" else "synth_multi_train"
 
 
-def metrics_path(dataset, model, seed):
-    """Where the training script writes its metrics JSON for (dataset, seed)."""
+def metrics_path(dataset, model, seed, fold=None):
+    """Where the training script writes its metrics JSON for (dataset, seed),
+    and under JAMO_SPLIT=titlefold for the fold."""
     sub = "data" if dataset == "71295" else os.path.join("data", "rep504")
+    if SPLIT_UNIT == "titlefold":
+        sub = os.path.join(sub, TITLE_FOLD_SUBDIR, f"fold{fold}")
     base = os.path.join(PROJECT_ROOT, sub, "results", "seeds", str(seed))
     if model.startswith("transfersynth_"):
         return os.path.join(base, f"transfer_{synth_stem(model)}_metrics.json")
@@ -97,6 +126,9 @@ def metrics_path(dataset, model, seed):
 def build_jobs():
     """Flat job list, interleaved by seed so the two GPUs stay balanced."""
     jobs = []
+    if SPLIT_UNIT == "titlefold":
+        return [(d, m, seed, k) for k in range(TITLE_FOLDS) for seed in SEEDS
+                for d in ("71295", "504") for m in FOLD_MODELS]
     for seed in SEEDS:
         for m in PRIMARY_MODELS:
             jobs.append(("71295", m, seed))
@@ -105,10 +137,12 @@ def build_jobs():
     return jobs
 
 
-def run_job(dataset, model, seed, device):
+def run_job(dataset, model, seed, device, fold=None):
     env = dict(os.environ, JAMO_SEED=str(seed))
     if dataset != "71295":
         env["JAMO_DATASET"] = dataset
+    if fold is not None:
+        env["JAMO_FOLD"] = str(fold)
     if model.startswith("transfersynth_"):
         cmd = [sys.executable, "train_transfer_synth.py",
                model[len("transfersynth_"):], device]
@@ -118,7 +152,8 @@ def run_job(dataset, model, seed, device):
         cmd = [sys.executable, "train_detector.py", device]
     else:
         cmd = [sys.executable, "train_recognizer.py", model, device]
-    log = os.path.join(LOG_DIR, f"{dataset}_{model}_{seed}.log")
+    fold_tag = "" if fold is None else f"fold{fold}_"
+    log = os.path.join(LOG_DIR, f"{LOG_PREFIX}{fold_tag}{dataset}_{model}_{seed}.log")
     with open(log, "w") as f:
         rc = subprocess.call(cmd, cwd=HERE, env=env, stdout=f,
                              stderr=subprocess.STDOUT)
@@ -126,24 +161,42 @@ def run_job(dataset, model, seed, device):
 
 
 def worker(device, jobq, failures, lock):
+    stop = os.path.join(LOG_DIR, f"stop_{device}")
     while True:
+        if os.path.exists(stop):
+            print(f"[{device}] {stop} exists: no new job on this device", flush=True)
+            return
         try:
-            dataset, model, seed = jobq.get_nowait()
+            job = jobq.get_nowait()
         except queue.Empty:
             return
-        tag = f"[{device}] {dataset}/{model}/seed{seed}"
-        out = metrics_path(dataset, model, seed)
+        dataset, model, seed = job[:3]
+        fold = job[3] if len(job) == 4 else None
+        fold_tag = "" if fold is None else f"/fold{fold}"
+        tag = f"[{device}] {dataset}{fold_tag}/{model}/seed{seed}"
+        out = metrics_path(*job)
         if os.path.exists(out):
             print(f"{tag} SKIP (exists)", flush=True)
             jobq.task_done()
             continue
+        claim = out + ".claim"
+        os.makedirs(os.path.dirname(claim), exist_ok=True)
+        try:
+            os.close(os.open(claim, os.O_CREAT | os.O_EXCL))
+        except FileExistsError:
+            print(f"{tag} SKIP (claimed by another driver: {claim})", flush=True)
+            jobq.task_done()
+            continue
         print(f"{tag} START", flush=True)
-        rc, log = run_job(dataset, model, seed, device)
+        try:
+            rc, log = run_job(dataset, model, seed, device, fold)
+        finally:
+            os.remove(claim)
         if rc == 0 and os.path.exists(out):
             print(f"{tag} DONE", flush=True)
         else:
             with lock:
-                failures.append((dataset, model, seed, rc, log))
+                failures.append((dataset + fold_tag, model, seed, rc, log))
             print(f"{tag} FAIL rc={rc} (see {log})", flush=True)
         jobq.task_done()
 
@@ -153,9 +206,10 @@ def main():
     if "--dry-run" in sys.argv:
         todo = [j for j in jobs if not os.path.exists(metrics_path(*j))]
         print(f"{len(jobs)} jobs total, {len(todo)} remaining:")
-        for d, m, s in jobs:
-            mark = "done" if os.path.exists(metrics_path(d, m, s)) else "TODO"
-            print(f"  {mark}  {d:5s} {m:9s} {s}")
+        for j in jobs:
+            mark = "done" if os.path.exists(metrics_path(*j)) else "TODO"
+            fold = f" fold{j[3]}" if len(j) == 4 else ""
+            print(f"  {mark}  {j[0]:5s}{fold} {j[1]:9s} {j[2]}")
         return
 
     os.makedirs(LOG_DIR, exist_ok=True)
@@ -175,7 +229,7 @@ def main():
           f"{len(failures)} failures")
     for dataset, model, seed, rc, log in failures:
         print(f"  FAIL {dataset}/{model}/seed{seed} rc={rc} {log}")
-    sys.exit(1 if failures else 0)
+    sys.exit(1 if failures or done < len(jobs) else 0)
 
 
 if __name__ == "__main__":

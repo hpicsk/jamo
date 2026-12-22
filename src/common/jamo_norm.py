@@ -115,3 +115,19 @@ def base_letters(cp):
             out.append(part)
     assert all(out), f"empty base letter in U+{cp:04X} ({name})"
     return tuple(out)
+
+
+def obsolete_group(nfd):
+    """The group of a block type (app:intervals): the name of its medial if
+    the medial is obsolete, otherwise of its initial if that is obsolete,
+    otherwise none."""
+    def obsolete(c, ranges, modern, filler):
+        return (_in_ranges(c, ranges) and c != filler
+                and not modern[0] <= c <= modern[1])
+    cps = [ord(ch) for ch in nfd]
+    for ranges, modern, filler in ((JUNG_RANGES, MODERN_JUNG, FILLER_JUNG),
+                                   (CHO_RANGES, MODERN_CHO, FILLER_CHO)):
+        for c in cps:
+            if obsolete(c, ranges, modern, filler):
+                return unicodedata.name(chr(c))
+    return "none"

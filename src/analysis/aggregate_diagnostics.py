@@ -5,7 +5,7 @@ aggregate_seeds.py re-evaluates checkpoints to produce the exact-match spreads
 and the per-type counts behind every interval. This script instead reads the
 already-written per-seed recognizer_error_analysis_<model>.json files and
 reports, for the slot-attention decoder and the sequence decoder, which
-sec:ranking compares, the share of their wrong held-out predictions that name a
+sec:ranking compares, the share of their wrong predictions on unseen combinations that name a
 block type the training set contains, as a mean +/- sd across config.SEEDS. It
 computes no paired comparison.
 

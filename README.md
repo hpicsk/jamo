@@ -1,7 +1,7 @@
 # Block-Dependent Attention on Obsolete-Jamo Hangul
 
 Code and derived benchmark artifacts for *Attention That Changes from Block to
-Block Raises a Jamo Decoder's Accuracy on Unseen Obsolete-Jamo Syllables in
+Block Raises a Jamo Decoder's Mean Accuracy over Unseen Obsolete-Jamo Block Types in
 Hangul Manuscripts*.
 
 The study asks which part of a recognizer lets it read a Hangul syllable block
@@ -9,7 +9,7 @@ that it never saw in training, when the block is built from obsolete jamo that
 it did see. Six output stages on one backbone, and a variant of the
 slot-attention decoder whose attention maps are the same for every block, are
 compared on the manuscript portion of the AI Hub Large-scale Old Korean OCR
-dataset under a publication-disjoint split, with a held-out set of obsolete
+dataset under a publication-disjoint split, with a set of unseen obsolete
 block combinations whose components stay attested in training. Every accuracy
 is a mean over five training seeds, and the comparison is repeated on a second
 manuscript corpus.
@@ -20,8 +20,9 @@ manuscript corpus.
 |------|------|
 | `src/` | the pipeline, one directory per stage — `corpus/`, `crops/`, `train/`, `analysis/`, `paper/` — over the shared modules in `common/` |
 | `test_assertions.py` | executable assertions backing every quantitative claim in the paper |
-| `data/splits/`, `data/rep504/splits/` | the publication-disjoint split lists and the held-out combination lists |
+| `data/splits/`, `data/rep504/splits/` | the publication-disjoint split lists and the unseen-combination lists |
 | `data/results/`, `data/rep504/results/` | per-seed metrics and per-type counts, the multi-seed aggregate of each corpus, and the primary corpus's diagnostics; `data/results/corpus_overlap.json`, the text the two corpora share |
+| `data/titlefold/`, `data/rep504/titlefold/` | the five-fold split by title: each fold's split lists, unseen-combination list and fold record, the per-seed metrics, per-type counts and aggregate of the three recognizers trained on its other four folds, and `pooled.json`, the comparisons pooled over the five folds |
 | `paper/` | the manuscript, its generated macros and tables, and its own README |
 
 ## What is not here
@@ -84,9 +85,13 @@ import path itself, so no environment variable is needed to find them.
 
 Hyperparameters, seeds, split fractions, and holdout bands are hardcoded in
 `src/common/config.py`. There are no command-line overrides, because seed
-drift is reproducibility failure. Two environment variables select what to
-run against: `JAMO_DATASET=504` redirects all I/O to the second corpus, and
-`JAMO_SEED=<seed>` selects one of the five training seeds.
+drift is reproducibility failure. Four environment variables select what to
+run against: `JAMO_DATASET=504` redirects all I/O to the second corpus,
+`JAMO_SEED=<seed>` selects one of the five training seeds, and
+`JAMO_SPLIT=titlefold` with `JAMO_FOLD=<k>` selects fold k of the five-fold
+split by title rather than the publication split. Its splits, crops and results
+sit under a `titlefold/fold<k>/` subtree of the corpus's data directory, and
+tab:budget (b) prints the five folds pooled.
 
 Two more name the AI Hub archives, which are not in this tree and sit
 somewhere different on every machine. `JAMO_DATA_ROOT_71295` is the directory
@@ -108,6 +113,8 @@ JAMO_DATA_ROOT_504=<archive> JAMO_DATASET=504 python src/corpus/build_char_table
 ```
 python src/corpus/build_splits.py
 JAMO_DATASET=504 python src/corpus/build_splits.py
+for k in 0 1 2 3 4; do JAMO_SPLIT=titlefold JAMO_FOLD=$k python src/corpus/build_splits.py; done
+for k in 0 1 2 3 4; do JAMO_SPLIT=titlefold JAMO_FOLD=$k JAMO_DATASET=504 python src/corpus/build_splits.py; done
 ```
 
 Outputs are committed, so this stage reproduces what is already in the
@@ -121,6 +128,8 @@ JAMO_DATA_ROOT_71295=<archive> python src/crops/extract_crops_printed.py
 python src/crops/render_synth.py single   # one-family synthetic set
 python src/crops/render_synth.py multi    # all-composing synthetic set
 JAMO_DATA_ROOT_71295=<archive> python src/crops/prepare_pages.py # detector pages
+for k in 0 1 2 3 4; do JAMO_SPLIT=titlefold JAMO_FOLD=$k JAMO_DATA_ROOT_71295=<archive> python src/crops/extract_crops.py; done
+for k in 0 1 2 3 4; do JAMO_SPLIT=titlefold JAMO_FOLD=$k JAMO_DATASET=504 JAMO_DATA_ROOT_504=<archive> python src/crops/extract_crops.py; done
 ```
 
 `extract_crops_printed.py` draws the printed training pool of the
@@ -135,6 +144,7 @@ resume.
 ```
 python src/train/run_seed_sweep.py --dry-run # print the matrix, run nothing
 python src/train/run_seed_sweep.py
+JAMO_SPLIT=titlefold python src/train/run_seed_sweep.py # the five-fold split by title
 ```
 
 The individual entry points it calls, for a single run:
@@ -148,6 +158,7 @@ python src/train/train_transfer_synth.py {single|multi} cuda:0
 python src/train/train_detector.py cuda:0
 python src/analysis/analyze_errors.py {slotattn|ids} cuda:0
 python src/analysis/probe_slots.py # attention weights (fig:attention), primary corpus
+python src/analysis/intervene_slots.py # the same maps on altered crops (tab:attention)
 ```
 
 The `18` suffix selects the budget probe, the same architecture at three times
@@ -162,7 +173,13 @@ stage 4, reproduce their committed outputs exactly.
 ```
 python src/analysis/aggregate_seeds.py
 JAMO_DATASET=504 python src/analysis/aggregate_seeds.py
+for k in 0 1 2 3 4; do JAMO_SPLIT=titlefold JAMO_FOLD=$k python src/analysis/aggregate_seeds.py; done
+for k in 0 1 2 3 4; do JAMO_SPLIT=titlefold JAMO_FOLD=$k JAMO_DATASET=504 python src/analysis/aggregate_seeds.py; done
+python src/analysis/pool_titlefolds.py slotattn slotattn_frozen triple
+JAMO_DATASET=504 python src/analysis/pool_titlefolds.py slotattn slotattn_frozen triple
 python src/analysis/aggregate_diagnostics.py
+python src/analysis/score_transfer.py cuda:0  # per-title counts of the transfer runs
+JAMO_DATASET=504 python src/analysis/score_transfer.py cuda:0  # the same runs on the second corpus
 python src/analysis/corpus_overlap.py   # text the two corpora share
 ```
 
@@ -170,10 +187,14 @@ python src/analysis/corpus_overlap.py   # text the two corpora share
 corpora, and reproduces its committed output exactly.
 
 `aggregate_seeds.py` produces the per-model spreads and, in
-`per_type_counts.parquet`, how many crops of each evaluation block type each
-model reads under each seed, from which `gen_params.py` forms every interval
-the paper prints. It reloads the checkpoints to do it, so it needs stage 3 on
-disk and a GPU.
+`results/seeds/<seed>/per_type_<model>.parquet`, how many crops of each
+evaluation block type within each title each model reads under each seed,
+from which `gen_params.py` forms every interval the paper prints.
+`score_transfer.py` writes the same counts for the transfer runs, which
+`test_assertions.py` reads. On the second corpus it scores the seen-type test
+crops only, with the primary corpus's manuscript-trained decoder beside the
+transfer runs. Both reload the checkpoints, so they need stage 3
+on disk and a GPU.
 `aggregate_diagnostics.py` reads the per-seed error analyses only, and
 reproduces its committed output byte-for-byte. Both outputs are committed.
 
@@ -182,14 +203,15 @@ reproduces its committed output byte-for-byte. Both outputs are committed.
 ```
 python src/paper/gen_params.py         # paper/params_generated.tex + paper/tables/
 python test_assertions.py              # every claim, against the produced data
-python src/paper/gen_figures.py cuda:0 # the qualitative held-out figure
+python src/paper/gen_figures.py cuda:0 # the qualitative figure of unseen combinations
 cd paper && latexmk
 python src/paper/flatten_tex.py        # paper/submission.tex, one file for upload
 ```
 
 `src/common/jamo_norm.py` holds the decomposition and round-trip used by every
-stage, and `src/common/stats.py` the interval that allows for both the seeds
-and the sampling of block types; neither is run directly.
+stage, and `src/common/stats.py` the interval that allows for the seeds, the
+sampling of block types and the titles of the test crops; neither is run
+directly.
 
 ## Verifying the paper against the data
 

@@ -23,7 +23,6 @@ import glob
 import json
 import math
 import os
-import re
 import sys
 from collections import Counter
 
@@ -37,8 +36,11 @@ from common.config import (CHAR_TABLE, SPLIT_DIR, RESULT_DIR, REF_SEED_DIR,
                     PANEL, panel_without, probe_arms,
                     CROP_SIZE, HOLDOUT_PER_BAND, PUB_SPLIT_FRACTIONS,
                     CAP_TRAIN_PER_TYPE, CAP_EVAL_PER_TYPE, IOU_THRESH, FEAT_DIM, FEAT_GRID, STEM_KERNEL,
-                    STEM_STRIDE, ATTN_HEADS, TRANSFORMER_LAYERS)
-from common.stats import interval_both
+                    STEM_STRIDE, ATTN_HEADS, TRANSFORMER_LAYERS,
+                    TITLE_FOLD_SUBDIR, TITLE_FOLDS, V_RIGHT, V_BOTTOM)
+from common.jamo_norm import obsolete_group
+from common.stats import paired_interval, group_term, t_crit
+from common.titles import title_71295, title_504
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))))
@@ -102,6 +104,10 @@ def obsolete_jamo(blocks):
     return out
 
 
+YESIEUNG = chr(0x114C)   # HANGUL CHOSEONG YESIEUNG
+ARAE = (chr(0x119E), chr(0x11A1))   # HANGUL JUNGSEONG ARAEA, ARAEA-I
+
+
 # --- macro accumulator ----------------------------------------------------
 _lines = []
 
@@ -133,6 +139,7 @@ POPULATIONS = {
     "msTrainTypes": ("data/char_table.parquet, distinct nfd among manuscript "
                      "training-publication blocks", "obsolete types"),
     "heldTypes": ("data/splits/holdout_types.json", "combinations"),
+    "repHeldTypes": ("data/rep504/splits/holdout_types.json", "combinations"),
     "detPages": ("data/pages/pages_index.parquet", "pages"),
     "msCrops": ("data/crops/, manuscript pool", "crops"),
     "printedCrops": ("data/crops/, full printed pool", "printed-media crops"),
@@ -150,11 +157,11 @@ POPULATIONS = {
                    "obsolete block types", None),
     "vocab": ("data/splits/, the training jamo vocabularies", None),
     "seenCrops": ("results seen-type evaluation set, frequency-weighted", None),
-    "heldCrops": ("results held-out evaluation set, frequency-weighted", None),
-    "heldTypeAvg": ("results held-out evaluation set, type-averaged", None),
+    "heldCrops": ("results unseen-type evaluation set, frequency-weighted", None),
+    "heldTypeAvg": ("results unseen-type evaluation set, type-averaged", None),
     "printedEval": ("results printed-transfer evaluation sets", None),
     "repEval": ("data/rep504 results evaluation sets", None),
-    "attnCrops": ("results attention probe, held-out and seen crops", None),
+    "attnCrops": ("results attention probe, unseen-type and seen-type crops", None),
     "detEval": ("data/pages/, detector test pages", None),
     "config": ("src/common/config.py", None),
 }
@@ -181,8 +188,7 @@ MACRO_POP = {
     "nSeeds": "config", "budgetEpochs": "config", "budgetMultiple": "config",
     "slotSeen": "seenCrops", "slotHolisticSeenAbs": "seenCrops",
     "reaimSeen": "seenCrops", "slotMatcherSeen": "seenCrops",
-    "repSlotMatcherSeen": "seenCrops", "repMatcherSeen": "seenCrops",
-    "repMatcherSeenLong": "seenCrops",
+    "repSlotMatcherSeen": "seenCrops", "attnRightBottomHeldPct": "heldCrops",
     "matcherGrid": "vocab", "featuralBaseLetters": "vocab",
     "idsTokens": "vocab",
     "slotHeldType": "heldTypeAvg", "repSlotHeldType": "heldTypeAvg",
@@ -201,8 +207,13 @@ MACRO_POP = {
     "synthFonts": "synthCrops", "synthMultiFonts": "synthCrops",
     "repDocs": "repDocs", "repTrainDocs": "repDocs", "repValDocs": "repDocs",
     "repTestDocs": "repDocs", "repTrainCrops": "repCrops",
-    "repTypes": "repTypes",
+    "repTypes": "repTypes", "repYesTypes": "repHeldTypes",
+    "araeTypes": "heldTypes", "repAraeTypes": "repHeldTypes",
+    "otherLeadType": "heldTypeAvg", "repOtherLeadType": "heldTypeAvg",
     "repStopEpochMin": "repEval", "repStopEpochMax": "repEval",
+    "repCrossSlotSeen": "repEval", "repPrintedSeen": "repEval",
+    "repSynthMultiSeen": "repEval",
+    "repSlotSeen": "repEval",
     "stopEpochMin": "config", "stopEpochMax": "config",
     "cropSize": "config", "holdoutPerBand": "config", "holdoutTotal": "config",
     "pubTrainPct": "config", "pubValPct": "config", "pubTestPct": "config",
@@ -354,32 +365,20 @@ def main():
 
     # A publication is one volume of a work or one letter, so a test
     # publication can share its title, apart from the volume or letter number,
-    # with a training publication (sec:holdout). The title is the name after
-    # the provider's running number, with a trailing number removed; the second
-    # corpus names its documents <running number>_<genre>_<title><number>_<part>.
+    # with a training publication (sec:holdout). common.titles states the rule.
     group("Publications sharing a title across the split (sec:holdout)", "msPubs")
-
-    def title(pub):
-        m = re.match(r"^필사본_필사본_\d+[-_](.*)$", pub)
-        assert m, f"unexpected primary publication name {pub!r}"
-        return re.sub(r"[\d_\- ]+$", "", m.group(1))
-
-    def title5(doc):
-        m = re.match(r"^필사본_\d+_[^_]+_(.*?)\d*_\d+$", doc)
-        assert m, f"unexpected second-corpus document name {doc!r}"
-        return m.group(1)
 
     def shared_title(split, name_of):
         train_titles = {name_of(p) for p, s in split.items() if s == "train"}
         test = [p for p, s in split.items() if s == "test"]
         return len(test), sum(name_of(p) in train_titles for p in test)
 
-    n_test, n_shared = shared_title(pub_split, title)
+    n_test, n_shared = shared_title(pub_split, title_71295)
     macro("msPubs", len(pub_split))
     macro("testPubs", n_test)
     macro("testPubsSharedTitle", n_shared)
     _n5, _s5 = shared_title(
-        load(os.path.join(REP504_SPLITS, "pub_split.json"))["pub_split"], title5)
+        load(os.path.join(REP504_SPLITS, "pub_split.json"))["pub_split"], title_504)
     assert _s5 == _n5, (
         f"sec:holdout says all {_n5} second-corpus test documents share a title "
         f"with a training document, but {_s5} do")
@@ -405,11 +404,12 @@ def main():
 
     # ---- multi-seed aggregate: every exact-match number is a mean over
     # config.SEEDS, produced by src/analysis/aggregate_seeds.py, which also
-    # writes per_type_counts.parquet. Every comparison the paper prints is
-    # formed here from those per-type counts by common.stats.interval_both, so
-    # its interval allows for the seeds and for the sampling of the evaluation
-    # block types (app:intervals). Both weightings are published: "crop" weights
-    # held-out crops by corpus frequency, "type" averages over the held-out
+    # writes per_type_<model>.parquet, the counts of each block type within
+    # each title. Every comparison the paper prints is formed here from those
+    # counts by common.stats.paired_interval, so its interval allows for the
+    # seeds, for the sampling of the evaluation block types and for the titles
+    # (app:intervals). Both weightings are published: "crop" weights
+    # unseen-type crops by corpus frequency, "type" averages over the unseen
     # block types.
     AGG = load(os.path.join(RESULT_DIR, "seeds", "aggregate.json"))
     AGG5 = load(os.path.join(REP504, "seeds", "aggregate.json"))
@@ -429,6 +429,34 @@ def main():
 
     PT = {"primary": per_type(RESULT_DIR), "second": per_type(REP504)}
     AGGS = {"primary": AGG, "second": AGG5}
+    # sec:ranking: the second corpus without the block types whose initial is
+    # yesieung, which enter tab:budget (b) as one more corpus.
+    yes5 = PT["second"]["nfd"].str.contains(YESIEUNG)
+    PT["second_no_yesieung"] = PT["second"][~yes5]
+    # sec:mechanism: each corpus's block types with the medial arae-a or
+    # arae-a-i and its other block types, two more corpora of tab:budget (b)
+    for c in ("primary", "second"):
+        arae = PT[c]["nfd"].str[1].isin(ARAE)
+        PT[f"{c}_arae"], PT[f"{c}_noarae"] = PT[c][arae], PT[c][~arae]
+    # The five-fold split by title (common.config, JAMO_SPLIT=titlefold): the
+    # three recognizers of the ablation, trained on four folds and scored on
+    # the fifth, enter tab:budget (b) as two more corpora. Each title is tested
+    # in one fold only, so the folds' (block type, title) cells are disjoint and
+    # their counts concatenate seed by seed. A listed type that some fold's
+    # training publications leave ineligible (titlefold.json) is scored in no
+    # fold. src/analysis/pool_titlefolds.py pooled the same counts first.
+    POOLED = {}
+    for corpus, root in (("primary_title", os.path.join(ROOT, "data")),
+                         ("second_title", os.path.join(ROOT, "data", "rep504"))):
+        folds = [os.path.join(root, TITLE_FOLD_SUBDIR, f"fold{k}")
+                 for k in range(TITLE_FOLDS)]
+        ineligible = set().union(*(
+            load(os.path.join(f, "splits", "titlefold.json"))["ineligible_unseen_types"]
+            for f in folds))
+        pt = pd.concat([per_type(os.path.join(f, "results")) for f in folds],
+                       ignore_index=True)
+        PT[corpus] = pt[~pt["nfd"].isin(ineligible)]
+        POOLED[corpus] = load(os.path.join(root, TITLE_FOLD_SUBDIR, "pooled.json"))
     # The descriptive error-analysis scalars (snap-to-training), a mean over
     # config.SEEDS from src/analysis/aggregate_diagnostics.py.
     DIAG = load(os.path.join(RESULT_DIR, "seeds", "diagnostics.json"))
@@ -453,6 +481,7 @@ def main():
         if band is not None:
             d = d[d["nfd"].map(BAND_OF[corpus]) == band]
         assert len(d), f"{corpus} {s} {m} {band}: no per-type counts"
+        d = d.groupby(["seed", "nfd"], as_index=False)[["n", "correct"]].sum()
         wide = d.pivot(index="seed", columns="nfd", values="correct")
         n = d.drop_duplicates("nfd").set_index("nfd")["n"].reindex(wide.columns)
         assert list(wide.index) == list(SEEDS), (
@@ -460,15 +489,40 @@ def main():
         return wide.to_numpy(dtype=float) / n.to_numpy(dtype=float), \
             n.to_numpy(dtype=float)
 
+    def cell_matrix(corpus, s, m, band=None):
+        """(seeds, cells) counts of exactly read crops of model m on eval set
+        s, one cell per block type and title, with the cells' crop counts,
+        types and titles, restricted to one frequency band if given."""
+        pt = PT[corpus]
+        d = pt[(pt["set"] == EVAL[s]) & (pt["model"] == m)]
+        if band is not None:
+            d = d[d["nfd"].map(BAND_OF[corpus]) == band]
+        assert len(d), f"{corpus} {s} {m} {band}: no per-type counts"
+        wide = d.pivot(index="seed", columns=["nfd", "title"], values="correct")
+        n = (d.drop_duplicates(["nfd", "title"]).set_index(["nfd", "title"])["n"]
+             .reindex(wide.columns))
+        assert list(wide.index) == list(SEEDS), (
+            f"{corpus} {s} {m}: seeds {list(wide.index)} are not config.SEEDS")
+        return (wide.to_numpy(dtype=float), n.to_numpy(dtype=float),
+                wide.columns.get_level_values("nfd").to_numpy(),
+                wide.columns.get_level_values("title").to_numpy())
+
     def pair(corpus, s, a, b, w, band=None):
         """acc(a) - acc(b), paired by seed and by block type, with the 95%
         interval of app:intervals. s is "held" or "seen", w "crop" or "type"."""
-        xa, n = acc_matrix(corpus, s, a, band)
-        xb, nb = acc_matrix(corpus, s, b, band)
-        assert (n == nb).all(), f"{corpus} {s} {a}/{b}: type sets differ"
-        wts = n / n.sum() if w == "crop" else [1 / len(n)] * len(n)
-        diff, _, lo, hi = interval_both(xa, xb, wts)
-        if band is None:
+        ca, n, types, titles = cell_matrix(corpus, s, a, band)
+        cb, nb, types_b, titles_b = cell_matrix(corpus, s, b, band)
+        assert (n == nb).all() and (types == types_b).all() and (
+            titles == titles_b).all(), f"{corpus} {s} {a}/{b}: cells differ"
+        diff, _, lo, hi = paired_interval(ca, cb, n, types, titles, w)
+        if band is None and corpus in POOLED:
+            # the pooled counts reproduce pool_titlefolds.py's difference over
+            # every listed type that each fold leaves eligible
+            ref_d = POOLED[corpus]["pairs"][f"{a}-{b}"][f"with_yesieung/{w}"]["diff"] / 100
+            assert s == "held" and abs(ref_d - diff) < 1e-9, (
+                f"{corpus} {s} {a}-{b} {w}: pooled counts give {diff}, "
+                f"pooled.json {ref_d}")
+        elif band is None and corpus in AGGS:
             # the per-type counts reproduce the aggregate's own per-seed means
             key = "holdout_unseen_pubs" if s == "held" else "test_seen"
             ref_d = (AGGS[corpus]["models"][key][a][w]["mean"]
@@ -549,7 +603,7 @@ def main():
     macro("trainCrops", ci(ref["train_crops"]))
     macro("trainTypes", ci(ref["n_block_types"]))
     # Pre-cap size of the manuscript training pool: every training-publication
-    # crop of a non-held-out type, before CAP_TRAIN_PER_TYPE is applied
+    # crop of a type outside the unseen combinations, before CAP_TRAIN_PER_TYPE is applied
     # (src/crops/extract_crops.py). tab:setup prints it against \trainCrops.
     held_types = {h["nfd"] for h in
                   load(os.path.join(SPLIT_DIR, "holdout_types.json"))["held"]}
@@ -578,8 +632,8 @@ def main():
 
     # ---- tab:contrasts: every paired comparison sec:mechanism and
     # sec:ranking state a verdict for, on both corpora.
-    MEASURE = {("held", "type"): "$\\text{Held}_t$",
-               ("held", "crop"): "$\\text{Held}_f$",
+    MEASURE = {("held", "type"): "$\\text{Unseen}_t$",
+               ("held", "crop"): "$\\text{Unseen}_f$",
                ("seen", "crop"): "Seen"}
     CONTRASTS = [
         ("Slot-attention $-$ grapheme-decomposition", "slotattn", "triple",
@@ -655,13 +709,9 @@ def main():
     macro("matcherBandFreq", pct(mean(band_level("primary", "ccrclip", "500-inf", "crop"))))
     macro("slotBandFreq", pct(mean(band_level("primary", "slotattn", "500-inf", "crop"))))
     macro("seqBandFreqGap", pct(BANDC[("slotattn", "ids", "500-inf")]["diff"]))
-    # On the two rarer bands the two decoders' Held_f means differ by at most
-    # this many points, a statement about the means that tab:bands (a) prints.
-    macro("seqBandRareGap", pct(max(abs(BANDC[("slotattn", "ids", b)]["diff"])
-                                    for b in BANDS[:2])))
 
     # The longer retraining (tab:budget): every output stage for
-    # EPOCHS_BUDGET_PROBE epochs, and the decoder's lead over each on Held_t.
+    # EPOCHS_BUDGET_PROBE epochs, and the decoder's lead over each on Unseen_t.
     slot18 = probe_arms(("slotattn",))[0]
     LEAD = {(corpus, m): pair(corpus, "held", slot18, probe_arms((m,))[0], "type")
             for corpus in ("primary", "second")
@@ -672,13 +722,6 @@ def main():
           for m in ("triple", "featural")]
     macro("matchedLeadMin", pct(min(_l)))
     macro("matchedLeadMax", pct(max(_l)))
-    # sec:ranking prints the interval that shows the matcher's Held_f lead on
-    # the second corpus undetected after the longer retraining
-    _ml = pair("second", "held", probe_arms(("ccrclip",))[0], slot18, "crop")
-    macro("repMatcherLongLo", signed(100 * _ml["lo"], 1))
-    macro("repMatcherLongHi", signed(100 * _ml["hi"], 1))
-    macro("repMatcherSeen", pct(smean(AGG5, "ccrclip", "crop")))
-    macro("repMatcherSeenLong", pct(smean(AGG5, "ccrclip18", "crop")))
 
     # Where a target-free criterion would have stopped each arm, from the
     # per-epoch validation curve the longer runs record. sec:limitations
@@ -730,12 +773,20 @@ def main():
     macro("attnPosOrdered", str(POS["n_seeds_ordered"]))
     macro("attnCropTvInit", f"{SEEN['percrop_tv_L']['mean']:.2f}")
     macro("attnCropTvInitSd", f"{SEEN['percrop_tv_L']['sd']:.2f}")
-    for key, name in (("eta2_L_col_by_V", "InitByMed"), ("eta2_L_col_by_L", "InitByInit")):
-        macro(f"attnEta{name}", f3(SEEN[key]["mean"]))
-        macro(f"attnEta{name}Sd", f3(SEEN[key]["sd"]))
-    # sec:mechanism prints the two initial-column shares as percentages
-    macro("attnEtaInitByMedPct", pct(SEEN["eta2_L_col_by_V"]["mean"]))
-    macro("attnEtaInitByInitPct", pct(SEEN["eta2_L_col_by_L"]["mean"]))
+    for tag, src in (("", SEEN), ("Held", HELD)):
+        for key, name in (("eta2_L_col_by_V", "InitByMed"), ("eta2_L_col_by_L", "InitByInit")):
+            macro(f"attnEta{name}{tag}", f3(src[key]["mean"]))
+            macro(f"attnEta{name}{tag}Sd", f3(src[key]["sd"]))
+            # sec:mechanism prints the two initial-column shares as percentages
+            macro(f"attnEta{name}{tag}Pct", pct(src[key]["mean"]))
+    # The right-set against bottom-set contrast of the initial query exists
+    # only on crops whose medial is one of those modern vowels; sec:mechanism
+    # prints their share of the unseen-type crops on the primary corpus.
+    _h = PT["primary"][(PT["primary"]["set"] == EVAL["held"])
+                       & (PT["primary"]["model"] == "slotattn")
+                       & (PT["primary"]["seed"] == SEEDS[0])]
+    _rb = _h["nfd"].map(lambda t: ord(t[1]) in V_RIGHT + V_BOTTOM)
+    macro("attnRightBottomHeldPct", pct(_h["n"][_rb].sum() / _h["n"].sum()))
     for tag, src in (("Seen", SEEN), ("Held", HELD)):
         for key, name in (("d1_initial_col", "Init"), ("d2_medial_row", "Med")):
             m, sdv = cells(src[key])
@@ -748,6 +799,30 @@ def main():
     FROZ = ATTN["frozen_test_seen"]
     macro("attnFrozenTv", f"{max(FROZ[f'percrop_tv_{s}']['mean'] for s in 'LVT'):.4f}")
     macro("attnFrozenTvSd", f"{max(FROZ[f'percrop_tv_{s}']['sd'] for s in 'LVT'):.4f}")
+    # src/analysis/intervene_slots.py: the same centroids and shifts on altered
+    # seen-type crops (sec:mechanism, tab:attention)
+    INT = load(os.path.join(RESULT_DIR, "seeds", "slot_interventions.json"))
+    _moves = []
+    for slot, name in (("L", "Init"), ("V", "Med"), ("T", "Fin")):
+        # tab:attention's caption states the direction of every move, so the
+        # table prints its size
+        for key, move in ((f"move_right_{slot}_col", "Right"),
+                          (f"move_down_{slot}_row", "Down")):
+            macro(f"attnMove{move}{name}", f"{INT[key]['mean']:.2f}")
+            macro(f"attnMove{move}{name}Sd", f"{INT[key]['sd']:.2f}")
+            _moves.append(INT[key]["mean"])
+        macro(f"attnFlipRow{name}", f"{INT[f'centroid_{slot}_row_flipped']['mean']:.2f}")
+        macro(f"attnFlipRow{name}Sd", f"{INT[f'centroid_{slot}_row_flipped']['sd']:.2f}")
+    # sec:mechanism states the direction of the moves in words
+    macro("attnMoveMin", f"{min(_moves):.2f}")
+    macro("attnMoveMax", f"{max(_moves):.2f}")
+    for key, name in (("d1_initial_col", "Init"), ("d2_medial_row", "Med")):
+        for alt, tag in (("mirrored", "Mirror"), ("flipped", "Flip")):
+            m, sdv = cells(INT[f"{key}_{alt}"])
+            macro(f"attnShift{name}{tag}", m)
+            macro(f"attnShift{name}{tag}Sd", sdv)
+    macro("attnFlipOrdered", str(INT["n_seeds_ordered"]["flipped"]))
+    macro("attnBlankOrdered", str(INT["n_seeds_ordered"]["blank"]))
 
     # -------------------------------------------------------- media transfer
     group("Media-transfer scalars (generated)", "printedEval")
@@ -789,6 +864,23 @@ def main():
     macro("synthFonts", SY["single"]["n_fonts"])
     macro("synthMultiFonts", SY["multi"]["n_fonts"])
 
+    def rep_seen(stem):
+        """A primary-corpus run's exact accuracy on the second corpus's
+        seen-type test crops under every seed (score_transfer.py)."""
+        out = []
+        for s in SEEDS:
+            d = pd.read_parquet(os.path.join(REP504, "seeds", str(s),
+                                             f"transfer_{stem}_counts.parquet"))
+            out.append(d["correct"].sum() / d["n"].sum())
+        return out
+
+    REPTR = {stem: rep_seen(stem) for stem in
+             ("manuscript", "printed", "synth_train", "synth_multi_train")}
+    for stem, name in (("manuscript", "repCrossSlotSeen"), ("printed", "repPrintedSeen"),
+                       ("synth_multi_train", "repSynthMultiSeen")):
+        macro(name, pct(mean(REPTR[stem])))
+    macro("repSlotSeen", pct(smean(AGG5, "slotattn", "crop")))
+
     # -------------------------------------------------------------- detector
     group("Detector scalars (generated)", "detEval")
     # macro names must be letters only, so F1 -> Fscore. Swept over
@@ -814,6 +906,30 @@ def main():
     macro("repTestDocs", dc5["test"])
     macro("repTrainCrops", ci(r5["train_crops"]))
     macro("repTypes", ci(r5["n_block_types"]))
+    # sec:ranking: the crops labeled with an initial yesieung. The unseen
+    # combinations with that initial, and the output stages' highest accuracy on
+    # the seen-type crops with it against their lowest on the other seen-type
+    # crops, each a mean over config.SEEDS.
+    macro("repYesTypes", PT["second"][yes5 & (PT["second"]["set"] == EVAL["held"])]
+          ["nfd"].nunique())
+
+    def seen_level(m, rows):
+        d = PT["second"][rows & (PT["second"]["set"] == EVAL["seen"])
+                         & (PT["second"]["model"] == m)]
+        k = d.groupby("seed")[["n", "correct"]].sum()
+        return float((k["correct"] / k["n"]).mean())
+
+    # sec:mechanism: the unseen combinations with the medial arae-a or arae-a-i,
+    # and the decoder's Unseen_t lead over the classifier on the other ones
+    for name, c in (("araeTypes", "primary"), ("repAraeTypes", "second")):
+        macro(name, PT[f"{c}_arae"][PT[f"{c}_arae"]["set"] == EVAL["held"]]
+              ["nfd"].nunique())
+    for name, c in (("otherLeadType", "primary"), ("repOtherLeadType", "second")):
+        macro(name, pct(pair(f"{c}_noarae", "held", "slotattn", "triple",
+                             "type")["diff"]))
+
+    macro("repYesSeenMax", pct(max(seen_level(m, yes5) for m, _ in PANEL)))
+    macro("repOtherSeenMin", pct(min(seen_level(m, ~yes5) for m, _ in PANEL)))
 
     # ----------------------------------------------------------- write files
     reg = ["", "% ===== Populations =====",
@@ -914,17 +1030,24 @@ def main():
                 for lbl, a, b, s, w in _rows])
 
     # tab:transfer: the media-transfer sources on the manuscript test sets
+    # The second corpus has no run trained on its own manuscripts that the
+    # primary corpus's test sets read, so that row's primary cells are empty.
     write_rows("transfer.tex", [
-        f"Manuscript & {ms(AGG['models']['test_seen']['slotattn']['crop']['per_seed'])}"
-        f" & {ms(AGG['models']['holdout_unseen_pubs']['slotattn']['crop']['per_seed'])}",
+        f"Manuscripts, primary & "
+        f"{ms(AGG['models']['test_seen']['slotattn']['crop']['per_seed'])}"
+        f" & {ms(AGG['models']['holdout_unseen_pubs']['slotattn']['crop']['per_seed'])}"
+        f" & {ms(REPTR['manuscript'])}",
+        f"Manuscripts, second & -- & -- & "
+        f"{ms(AGG5['models']['test_seen']['slotattn']['crop']['per_seed'])}",
         f"Printed & {ms(per_seed(PR, 'test_seen', 'overall', 'exact'))} & "
-        f"{ms(per_seed(PR, 'holdout_unseen_pubs', 'overall', 'exact'))}",
+        f"{ms(per_seed(PR, 'holdout_unseen_pubs', 'overall', 'exact'))} & "
+        f"{ms(REPTR['printed'])}",
         f"Synthetic, one family & {ms(SY['single']['seen'])} & "
-        f"{ms(SY['single']['held'])}",
-        f"Synthetic, all composing faces & {ms(SY['multi']['seen'])} & "
-        f"{ms(SY['multi']['held'])}"])
+        f"{ms(SY['single']['held'])} & {ms(REPTR['synth_train'])}",
+        f"Synthetic, all composing & {ms(SY['multi']['seen'])} & "
+        f"{ms(SY['multi']['held'])} & {ms(REPTR['synth_multi_train'])}"])
 
-    # tab:bands: held-out accuracy by frequency band on the primary corpus, crops
+    # tab:bands: accuracy on unseen combinations by frequency band on the primary corpus, crops
     # weighted equally, and the two per-band comparisons sec:ranking reads
     write_rows("bands_crop.tex", [f"{lbl} & " + " & ".join(
         ms(band_level("primary", m, band, "crop")) for band in BANDS)
@@ -950,6 +1073,73 @@ def main():
     write_rows("budget.tex",
                [f"{lbl} & {budget_cells('primary', m)} & "
                 f"{budget_cells('second', m)}" for lbl, m in order])
+
+    # tab:budget (b): the three comparisons of sec:mechanism after the longer
+    # retraining and on the five-fold split by title, both corpora, and at the
+    # shared length on each corpus's unseen types with and without the medial
+    # arae-a or arae-a-i, and without the second corpus's yesieung initials; one
+    # row per condition, one column per contrast and measure
+    p18 = lambda m: probe_arms((m,))[0]
+    _chk = [(a, b, w) for a, b in (("slotattn", "slotattn_frozen"),
+                                   ("slotattn_frozen", "triple"),
+                                   ("slotattn", "triple"))
+            for w in ("type", "crop")]
+    _cond = (("\\budgetEpochs\\ epochs, primary corpus", "primary"),
+             ("\\budgetEpochs\\ epochs, second corpus", "second"),
+             ("Split by title, primary corpus", "primary_title"),
+             ("Split by title, second corpus", "second_title"),
+             ("Arae-a or arae-a-i, primary corpus", "primary_arae"),
+             ("Arae-a or arae-a-i, second corpus", "second_arae"),
+             ("Other medials, primary corpus", "primary_noarae"),
+             ("Other medials, second corpus", "second_noarae"),
+             ("No initial yesieung, second corpus", "second_no_yesieung"))
+    CHK = {(a, b, w, col): (pair(col, "held", p18(a), p18(b), w)
+                            if col in ("primary", "second")
+                            else pair(col, "held", a, b, w))
+           for a, b, w in _chk for _, col in _cond}
+    _cd = delta_d(CHK.values())
+    write_rows("checks.tex",
+               [f"{lbl} & " + " & ".join(delta_cell(CHK[(a, b, w, col)], _cd)
+                                         for a, b, w in _chk)
+                for lbl, col in _cond])
+
+    # tab:budget (c): the three Unseen_t comparisons of sec:mechanism with the
+    # interval of app:intervals that adds a fourth term, a delete-one-group
+    # jackknife over the group of each unseen type (jamo_norm.obsolete_group),
+    # at the shared length, after the longer retraining and on the split by
+    # title, both corpora
+    def pair_group(corpus, a, b):
+        ca, n, types, titles = cell_matrix(corpus, "held", a)
+        cb, nb, types_b, titles_b = cell_matrix(corpus, "held", b)
+        assert (n == nb).all() and (types == types_b).all() and (
+            titles == titles_b).all(), f"{corpus} {a}/{b}: cells differ"
+        diff, se, _, _ = paired_interval(ca, cb, n, types, titles, "type")
+        groups = pd.Series(types).map(obsolete_group).to_numpy()
+        half = t_crit(ca.shape[0]) * (
+            se ** 2 + group_term(ca, cb, n, types, groups, "type")) ** 0.5
+        if corpus in POOLED:
+            # pool_titlefolds.py formed the same interval from the same counts
+            ref = POOLED[corpus]["pairs"][f"{a}-{b}"]["with_yesieung/type"]
+            assert (abs(100 * (diff - half) - ref["lo_family"]) < 1e-7
+                    and abs(100 * (diff + half) - ref["hi_family"]) < 1e-7), (
+                f"{corpus} {a}-{b}: group interval differs from pooled.json")
+        return {"diff": diff, "lo": diff - half, "hi": diff + half}
+
+    _fcond = (("\\epochs\\ epochs, primary corpus", "primary", False),
+              ("\\epochs\\ epochs, second corpus", "second", False),
+              ("\\budgetEpochs\\ epochs, primary corpus", "primary", True),
+              ("\\budgetEpochs\\ epochs, second corpus", "second", True),
+              ("Split by title, primary corpus", "primary_title", False),
+              ("Split by title, second corpus", "second_title", False))
+    _fpairs = [(a, b) for a, b, w in _chk if w == "type"]
+    GRP = {(a, b, col, longer): (pair_group(col, p18(a), p18(b)) if longer
+                                else pair_group(col, a, b))
+           for a, b in _fpairs for _, col, longer in _fcond}
+    _gd = delta_d(GRP.values())
+    write_rows("groups.tex",
+               [f"{lbl} & " + " & ".join(delta_cell(GRP[(a, b, col, longer)], _gd)
+                                         for a, b in _fpairs)
+                for lbl, col, longer in _fcond])
 
     print(f"wrote params_generated.tex ({len(_lines)} lines), "
           f"{len(os.listdir(TABLES))} table bodies to {TABLES}, "

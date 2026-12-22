@@ -8,8 +8,8 @@ manuscript subset. Produces one packed uint8 memmap
   train                — train pubs, holdout types excluded, capped per type
   val                  — val pubs, holdout types excluded, capped per type
   test_seen            — test pubs, types in the training inventory, capped
-  holdout_unseen_pubs  — test pubs, held-out combination types (sec:ranking)
-  holdout_seen_pubs    — train+val pubs, held-out types. The leakage
+  holdout_unseen_pubs  — test pubs, unseen combination types (sec:ranking)
+  holdout_seen_pubs    — train+val pubs, unseen types. The leakage
                          comparison behind sec:holdout's "The provider's
                          official split is such a page-level split ... so it
                          would overstate generalization". Not aggregated across seeds and

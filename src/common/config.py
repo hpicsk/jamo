@@ -44,9 +44,51 @@ PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))))
 DATA_DIR = os.path.join(PROJECT_ROOT, _DATA_SUBDIR)
 CHAR_TABLE = os.path.join(DATA_DIR, "char_table.parquet")
-SPLIT_DIR = os.path.join(DATA_DIR, "splits")
-CROP_DIR = os.path.join(DATA_DIR, "crops")
-RESULT_DIR = os.path.join(DATA_DIR, "results")
+
+# --- Split selector -------------------------------------------------------
+# The published split assigns whole publications (sec:holdout). Setting
+# JAMO_SPLIT=titlefold with JAMO_FOLD=k selects fold k of the five-fold split by
+# title: the titles are dealt into TITLE_FOLDS folds, fold k is the test set,
+# and the published unseen-type list is kept rather than drawn again
+# (build_splits.py). Its subtree is titlefold/fold<k>/ of the corpus's data
+# directory. Every constant below is shared with the published split.
+SPLIT_UNIT = os.environ.get("JAMO_SPLIT", "publication")
+assert SPLIT_UNIT in ("publication", "titlefold"), (
+    f"unknown JAMO_SPLIT={SPLIT_UNIT!r}")
+# CHOSEN: five folds test every title once at 5/16 (primary) and 5/17 (second
+# corpus) of the cost of leaving one title out; fixed before any fold ran.
+TITLE_FOLDS = 5
+TITLE_FOLD_SUBDIR = "titlefold"
+
+
+def fold_root(fold):
+    """The subtree of one fold of the five-fold split by title."""
+    assert 0 <= fold < TITLE_FOLDS, f"fold {fold} outside 0..{TITLE_FOLDS - 1}"
+    return os.path.join(DATA_DIR, TITLE_FOLD_SUBDIR, f"fold{fold}")
+
+
+# Under titlefold the split's directories depend on the fold, which only a
+# per-fold script sets: the sweep driver and the pooling script span the folds
+# and import this module without JAMO_FOLD. Those directories, and FOLD,
+# therefore resolve when a script first uses them (__getattr__ at the end of
+# this file), and a missing JAMO_FOLD is the error.
+_FOLD_DEPENDENT = ("FOLD", "SPLIT_DIR", "CROP_DIR", "RESULT_DIR", "REF_SEED_DIR",
+                   "RUN_DIR")
+_SPLIT_ROOT = None if SPLIT_UNIT == "titlefold" else DATA_DIR
+# The published split's own directory, from which the title folds copy the
+# unseen-type list.
+PUBLISHED_SPLIT_DIR = os.path.join(DATA_DIR, "splits")
+if _SPLIT_ROOT is not None:
+    SPLIT_DIR = os.path.join(_SPLIT_ROOT, "splits")
+    CROP_DIR = os.path.join(_SPLIT_ROOT, "crops")
+    RESULT_DIR = os.path.join(_SPLIT_ROOT, "results")
+
+# --- Medial placement --------------------------------------------------------
+# Standard placement of the modern jungseong (sec:norm): these medials set to
+# the right of the initial, those below it. Conjoining-jamo codepoints.
+V_RIGHT = (0x1161, 0x1162, 0x1163, 0x1164, 0x1165, 0x1166, 0x1167, 0x1168,
+           0x1175)
+V_BOTTOM = (0x1169, 0x116D, 0x116E, 0x1172, 0x1173)
 
 # --- Reproducibility -----------------------------------------------------
 SEED = 20260706  # locked; seed drift is reproducibility failure
@@ -67,8 +109,9 @@ assert RUN_SEED in SEEDS, f"JAMO_SEED={RUN_SEED} not in SEEDS {SEEDS}"
 # they join seeds/<seed>/ onto. REF_SEED_DIR names the reference seed absolutely,
 # so a reader that wants it does not depend on JAMO_SEED being unset: it is the
 # one source of truth for reference-seed values.
-REF_SEED_DIR = os.path.join(RESULT_DIR, "seeds", str(SEED))
-RUN_DIR = os.path.join(RESULT_DIR, "seeds", str(RUN_SEED))
+if _SPLIT_ROOT is not None:
+    REF_SEED_DIR = os.path.join(RESULT_DIR, "seeds", str(SEED))
+    RUN_DIR = os.path.join(RESULT_DIR, "seeds", str(RUN_SEED))
 
 # --- Unicode jamo ranges (sec:norm) ---------------------------------------
 # Conjoining jamo blocks: U+1100–U+11FF, extensions A (U+A960–) / B (U+D7B0–).
@@ -96,19 +139,19 @@ FILLER_JUNG = 0x1160  # HANGUL JUNGSEONG FILLER
 PUB_SPLIT_FRACTIONS = {"train": 0.70, "val": 0.10, "test": 0.20}
 
 # --- Compositional holdout (sec:holdout) ----------------------------------
-# Held-out obsolete block types stratified by manuscript token frequency.
+# Unseen obsolete block types stratified by manuscript token frequency.
 # The 20-token floor and the quota are derived, not free: gen_params emits the
 # per-band eligible pools (67/63/83 types) and sec:holdout states that the
 # quota is the largest round number every band can fill, plus how many obsolete
 # training types the floor puts outside the benchmark. CHOSEN: the two inner
 # edges, 100 and 500 tokens, which space the bands by a factor of five; fixed
-# before any held-out result and not tuned.
+# before any result on unseen combinations and not tuned.
 HOLDOUT_BANDS = ((20, 99), (100, 499), (500, None))
 HOLDOUT_PER_BAND = 60
-# A type may be held out only if each of its component jamo remains attested
+# A type may be excluded from training only if each of its component jamo remains attested
 # in >= MIN_COMPONENT_TYPES other manuscript block types with
 # >= MIN_COMPONENT_TOKENS total remaining tokens, which is what makes
-# "components seen, combination unseen" true of every held-out type
+# "components seen, combination unseen" true of every unseen type
 # (sec:holdout).
 # CHOSEN, and deliberately loose: they are a floor on residual attestation,
 # not a tuned threshold. Raising them shrinks the eligible pool (gen_params
@@ -171,8 +214,8 @@ PARAM_INIT_STD = 0.02
 # 568,949 (85.0%) and obsolete tokens 340,507 -> 23,986 (93.0%), leaving 4.2% of
 # train crops obsolete. The cap therefore bites HARDEST on the obsolete signal
 # the compositional claim rests on -- rarity concentrates those tokens in a few
-# very frequent types -- so it is not a neutral efficiency knob. Held-out sets
-# are deliberately uncapped, so seen and held-out evaluation crops are sampled
+# very frequent types -- so it is not a neutral efficiency knob. Unseen-type sets
+# are deliberately uncapped, so seen-type and unseen-type evaluation crops are sampled
 # under different rules (sec:setup states the asymmetry). CHOSEN, both caps;
 # not swept.
 CAP_TRAIN_PER_TYPE = 1000
@@ -180,7 +223,7 @@ CAP_EVAL_PER_TYPE = 200
 
 # --- Recognizer training (sec:setup, fixed configuration) -----------------
 # Degrees of freedom. None of these is FITTED: no value below was
-# selected by looking at a held-out result, so the comparison spends no dof on
+# selected by looking at a result on unseen combinations, so the comparison spends no dof on
 # them. All four are CHOSEN and shared identically by all six recognizers, so
 # they cannot move the ordering the paper claims -- only its absolute level.
 # CHOSEN: largest power-of-two batch fitting 64x64 crops in one GPU's memory.
@@ -214,7 +257,7 @@ WEIGHT_DECAY = 0.05
 # not equal convergence, and the one-sided argument that carried the matcher
 # probe -- budget handed to a baseline can only make this paper's claim harder
 # to defend -- does not cover a bounding claim about the slot-attention
-# decoder's own held-out level. The
+# decoder's own level on unseen combinations. The
 # probe is therefore panel-wide: probing slotattn alone would hand it an
 # advantage over five arms left at six epochs.
 #
@@ -279,3 +322,17 @@ DET_STRIDE = 4      # CHOSEN: CornerNet's heatmap output stride (Law and Deng 20
 # gives one anywhere. CHOSEN, the PASCAL VOC value.
 IOU_THRESH = 0.5
 DET_BATCH_SIZE = 8  # CHOSEN: full-page 1536^2 batches; fits 32 GB in bf16
+
+
+def __getattr__(name):
+    """The fold-dependent directories under JAMO_SPLIT=titlefold, resolved at
+    use from JAMO_FOLD (see _FOLD_DEPENDENT)."""
+    if SPLIT_UNIT != "titlefold" or name not in _FOLD_DEPENDENT:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    fold = int(os.environ["JAMO_FOLD"])
+    root = fold_root(fold)
+    results = os.path.join(root, "results")
+    return {"FOLD": fold, "SPLIT_DIR": os.path.join(root, "splits"),
+            "CROP_DIR": os.path.join(root, "crops"), "RESULT_DIR": results,
+            "REF_SEED_DIR": os.path.join(results, "seeds", str(SEED)),
+            "RUN_DIR": os.path.join(results, "seeds", str(RUN_SEED))}[name]

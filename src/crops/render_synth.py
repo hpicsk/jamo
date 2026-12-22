@@ -30,12 +30,13 @@ obsolete blocks); both rendered, trained and reported |
 discharge: sec:transfer. Both arms were trained over the seed set
 config.SEEDS: the `multi` arm renders each type in every font that composes it
 (39 faces overall, 10 on obsolete blocks, 2.9 per obsolete type on average) and
-is trained and reported beside the single-font arm. On seen types the CI of
-multi minus single EXCLUDES 0 (+6.9 points, CI [+6.1, +7.6]), so the multi-font
-rate is the published synthetic rate and the single-family figure is reported
-beside it as the understatement it was. On held-out combinations the same
-difference crosses 0 (+0.0, CI [-0.5, +0.5]), so the compositional bound
-survives the inventory. The media-transfer ordering on seen types (manuscript
+is trained and reported beside the single-font arm. With the interval of
+app:intervals (seeds, block types and titles), multi minus single crosses 0
+on seen types (+6.9 points, CI [-0.5, +14.3]) and on unseen combinations
+(+0.0, CI [-1.1, +1.1]), so sec:transfer reports no detected difference
+between the inventories, the higher multi-font seen rate bounds what
+synthetic training reached, and the compositional bound survives the
+inventory. The media-transfer ordering on seen types (manuscript
 supervision above printed above multi-font synthetic) is intact under the
 widest synthetic set this host renders.
 
@@ -43,16 +44,16 @@ BASELINE: degradation model of the synthetic training set (FONT_SIZE, CANVAS,
 INK_MAX, MARGIN_MAX, BLUR_MAX, INK_THRESH and ADVANCE_TOL below) | obvious
 alternative: a referee names "your 9.2% synthetic rate is your rasterizer, not
 synthetic data" | tuning: none -- one setting of the seven constants, never
-swept | discharge: sec:practice, by argument from evidence in hand rather
+swept | discharge: sec:transfer, by argument from evidence in hand rather
 than by a sweep of those constants. Two measurements bound the
 appearance model rather than only its font inventory. The multi arm fits a sample of its
 own render at 99.0% while transferring to manuscript seen types at 9.2%, so
 what separates the two is the distance between rendered and handwritten
 appearance, not capacity and not training signal; and widening appearance
 variation to every composing face on this host left the compositional rate
-unmoved (+0.0, CI [-0.5, +0.5]), which bounds what further variation of
+unmoved (+0.0, CI [-1.1, +1.1]), which bounds what further variation of
 this kind can buy. What is NOT discharged is a different class of render, and
-sec:practice says so: the published rate holds for geometric outlines with
+sec:conclusion scopes the claim to renders of outline fonts: the published rate holds for geometric outlines with
 additive ink, margin and blur jitter, not for synthetic training data in
 general.
 

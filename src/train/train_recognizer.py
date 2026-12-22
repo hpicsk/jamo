@@ -1,20 +1,20 @@
 """Crop recognizers: the six designs compared in sec:recognizers.
 
 Holistic classifier, the reference floor (holistic): one softmax over the
-training block-type inventory. By construction it cannot name a held-out
+training block-type inventory. By construction it cannot name an unseen
 combination; its per-slot scores are obtained by decomposing its predicted
 type into (L, V, T).
 Grapheme-decomposition classifier (triple): three heads over the
 choseong/jungseong/jongseong vocabularies of the training set — it can name
-any recombination of seen components. The slot-attention decoder's held-out
-lead is measured against that classifier's exact-triple accuracy on
-holdout_unseen_pubs (held-out combinations, unseen publications).
+any recombination of seen components. The slot-attention decoder's lead on
+unseen combinations is measured against that classifier's exact-triple accuracy on
+holdout_unseen_pubs (unseen combinations, unseen publications).
 Slot-attention and featural-tying decoders (slotattn / featural): one query
 per slot decodes the backbone's spatial map by 2D-positional cross-attention;
 'featural' additionally ties each output entry to shared base-letter
 embeddings (see SlotDecoder).
 Motivated by the error analysis (analyze_errors.py): 92% of the
-grapheme-decomposition classifier's errors on held-out combinations land on
+grapheme-decomposition classifier's errors on unseen combinations land on
 a training-inventory block — slot decisions co-adapt to the joint train
 distribution instead of localizing each slot.
 Sequence decoder (ids): slot-free autoregressive letter-sequence decoder
@@ -39,7 +39,7 @@ varies only the output stage, so the manuscript states its ranking as a
 ranking of output stages on one backbone and one recipe, not of the published
 systems. The holistic floor is
 definitional, not empirical: a softmax over the training block-type inventory
-has no output symbol for a held-out combination and scores 0 at any encoder
+has no output symbol for an unseen combination and scores 0 at any encoder
 strength, which is why the negative claim does not rest on the encoder.
 
 BASELINE: the six-epoch shared training budget (config.EPOCHS) | obvious
@@ -49,17 +49,17 @@ and EPOCHS_BUDGET_PROBE=18 epochs; every panel arm trained at both on both
 corpora (run_seed_sweep.py, probe_arms) | discharge: sec:ranking -- every
 output stage was retrained at 3x on both corpora; the slot-attention decoder
 still leads the grapheme-decomposition classifier and the featural-tying
-decoder on Held_t on both corpora, and the matcher's Held_f lead on the second
+decoder on Unseen_t on both corpora, and the matcher's Unseen_f lead on the second
 corpus is no longer detected, which the section reports.
 
 BASELINE: a fixed shared budget rather than per-model early stopping
 (config.EPOCHS) | obvious alternative: a referee names "you stopped every model
 at the same arbitrary epoch instead of training each to convergence, so your
-held-out level is a budget artifact, not a bound" | tuning: the same two fixed
+accuracy on unseen combinations is a budget artifact, not a bound" | tuning: the same two fixed
 budgets; no early-stopping configuration was trained, and the per-epoch
 validation curves of the 18-epoch runs are what sec:discussion reads the
 peak-validation epoch off | discharge: sec:ranking and sec:limitations --
-every panel arm was retrained at 3x on both corpora, and the decoder's Held_t
+every panel arm was retrained at 3x on both corpora, and the decoder's Unseen_t
 lead over the two per-slot output stages holds there on both corpora;
 sec:limitations
 states that the shared length stops five arms before their seen-type
@@ -80,8 +80,8 @@ where kuronet and hisdocb classify at page scale | obvious alternative: a
 referee names "your floor is not KuroNet, and a real page-level system would not
 score zero" | tuning: none -- one output stage, at both budgets | discharge:
 sec:recognizers, on the definitional ground the
-backbone tag above gives -- an inventory softmax carries no output symbol for a
-held-out combination at any backbone or pipeline.
+backbone tag above gives -- an inventory softmax carries no output symbol for an
+unseen combination at any backbone or pipeline.
 
 BASELINE: three slot heads on one pooled backbone feature, where hangulfonts
 trains a separate network per slot | obvious alternative: a referee names "the
@@ -248,8 +248,8 @@ class SlotDecoder(nn.Module):
                    three maps. Values still come from the image, so the slot
                    reads the block but its maps cannot move within it. This
                    is the fixed-attention variant, the ablation that separates
-                   moving attention from fixed maps as the source of the held-out
-                   gain over the grapheme-decomposition classifier.
+                   moving attention from fixed maps as the source of the gain on
+                   unseen combinations over the grapheme-decomposition classifier.
     """
 
     def __init__(self, mode, vocabs):
@@ -646,7 +646,7 @@ def main():
     # a target-free early-stopping criterion would have chosen is measured
     # rather than argued. val is
     # the publication-disjoint seen-type split, so it is target-free with
-    # respect to every held-out statistic this paper reports. Published
+    # respect to every statistic on unseen combinations that this paper reports. Published
     # six-epoch runs skip it and stay unperturbed.
     val_curve = []
     if probe:

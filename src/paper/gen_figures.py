@@ -1,6 +1,6 @@
-"""Generate the qualitative held-out reconstruction figure (paper Fig.,
-sec:ranking) from real held-out crops and the trained checkpoints. No fabrication:
-each crop is an actual held-out handwritten block, and the holistic and
+"""Generate the qualitative figure of unseen-combination reconstructions (paper Fig.,
+sec:ranking) from real unseen-type crops and the trained checkpoints. No fabrication:
+each crop is an actual handwritten block of an unseen combination, and the holistic and
 slot-attention predictions are computed live from the reference seed's
 recognizer_holistic.pt and recognizer_slotattn.pt, the same checkpoints behind the
 reported reference-seed metrics. The six examples are content-addressed by
@@ -23,7 +23,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from common.config import REF_SEED_DIR, PANEL_NAMES, MODERN_JUNG
 from train.train_recognizer import Holistic, SlotDecoder, load_set, slot_ids
 
-# Six held-out obsolete blocks, hand-selected for legibility from the candidate
+# Six unseen obsolete blocks, hand-selected for legibility from the candidate
 # set (obsolete, slot-attention-correct, holistic-wrong), spanning the three
 # rarity bands and the obsolete medials arae-a, arae-a-i, and yo-i plus a
 # cluster initial and a cluster final. Addressed by (publication, x, y) which
